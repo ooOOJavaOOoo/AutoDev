@@ -151,6 +151,9 @@ def cmd_reset_task(root: Path, args: argparse.Namespace) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    for stream in (sys.stdout, sys.stderr):  # model output may hold chars cp1252 can't print
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="replace")
     p = argparse.ArgumentParser(prog="autodev", description=__doc__)
     p.add_argument("-C", "--project", default=".", help="project root (default: cwd)")
     sub = p.add_subparsers(dest="cmd", required=True)
