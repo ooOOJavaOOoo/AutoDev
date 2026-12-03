@@ -1,0 +1,28 @@
+{
+  "project": "example",
+  "final_verify": "python -m pytest -q",
+  "tasks": [
+    {
+      "id": "T001",
+      "title": "Scaffold package and test harness",
+      "requirements": [],
+      "deps": [],
+      "files": ["app/__init__.py", "pyproject.toml"],
+      "context": ["tests/test_scaffold.py"],
+      "instructions": "Create an empty `app` package and a pyproject.toml with pytest configured (pythonpath = ['.']).",
+      "verify": "python -m pytest -q tests/test_scaffold.py",
+      "max_local_attempts": 3
+    },
+    {
+      "id": "T002",
+      "title": "Implement add()",
+      "requirements": ["REQ-001"],
+      "deps": ["T001"],
+      "files": ["app/calc.py"],
+      "context": ["tests/test_calc.py"],
+      "instructions": "Create app/calc.py with add(a: int, b: int) -> int returning the sum.",
+      "verify": "python -m pytest -q tests/test_calc.py",
+      "max_local_attempts": 3
+    }
+  ]
+}

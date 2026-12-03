@@ -1,0 +1,189 @@
+"""autodev command line: init | plan-check | run | status | report | reset-task."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import shutil
+import sys
+from pathlib import Path
+
+from autodev import gitops
+from autodev.runner import RunOptions, run, run_verify, write_report
+from autodev.tasks import AUTODEV_DIR, BLOCKED, TODO, load_spec, load_state, save_state
+from autodev.tasks import validate_spec
+
+TEMPLATES = Path(__file__).resolve().parent / "templates"
+
+DEFAULT_CONFIG = {
+    "local_model": "ollama/agent",
+    "local_agent": "autodev",
+    "claude_model": "sonnet",
+    "claude_budget_usd": 1.0,
+    "max_escalations": 5,
+    "local_timeout": 900,
+    "claude_timeout": 1200,
+    "verify_timeout": 600,
+    "shell_allow": ["python", "py", "pytest", "ruff", "mypy", "uv", "pip", "node", "npm", "npx"],
+}
+
+
+def load_config(root: Path) -> dict:
+    cfg = dict(DEFAULT_CONFIG)
+    p = root / AUTODEV_DIR / "config.json"
+    if p.exists():
+        cfg.update(json.loads(p.read_text(encoding="utf-8-sig")))
+    return cfg
+
+
+def cmd_init(root: Path, _: argparse.Namespace) -> int:
+    d = root / AUTODEV_DIR
+    d.mkdir(exist_ok=True)
+    for name in ("SPEC.md", "tasks.json"):
+        target = d / name
+        if target.exists():
+            print(f"exists, left alone: {target}")
+        else:
+            shutil.copy(TEMPLATES / name, target)
+            print(f"created {target}")
+    (d / ".gitignore").write_text("state/\n", encoding="utf-8")
+    (d / "state").mkdir(exist_ok=True)
+    cfg = d / "config.json"
+    if not cfg.exists():
+        cfg.write_text(json.dumps(DEFAULT_CONFIG, indent=2) + "\n", encoding="utf-8")
+        print(f"created {cfg}")
+    print("Next: in Claude Code run /autodev-plan to fill SPEC.md, tasks.json and the tests.")
+    return 0
+
+
+def cmd_plan_check(root: Path, args: argparse.Namespace) -> int:
+    spec = load_spec(root)
+    spec_md = root / AUTODEV_DIR / "SPEC.md"
+    text = spec_md.read_text(encoding="utf-8-sig") if spec_md.exists() else ""
+    problems = validate_spec(spec, text)
+    if not text.strip():
+        problems.append("SPEC.md is missing or empty")
+    elif "Definition of usable" not in text:
+        problems.append("SPEC.md has no 'Definition of usable' section")
+    if not spec.final_verify:
+        problems.append("tasks.json has no final_verify (the end-to-end check)")
+    if args.run_verify:
+        cfg = load_config(root)
+        for t in spec.tasks:
+            ok, _ = run_verify(root, t.verify, cfg["verify_timeout"])
+            status = load_state(root).get(t.id).status
+            if ok and status == TODO:
+                problems.append(f"{t.id}: verify already passes, so it does not test new work")
+            print(f"  {t.id}: verify {'passes' if ok else 'fails (good)'}")
+    for p in problems:
+        print(f"PROBLEM: {p}")
+    print(f"{len(spec.tasks)} tasks, {len(problems)} problems")
+    return 1 if problems else 0
+
+
+def cmd_run(root: Path, args: argparse.Namespace) -> int:
+    from autodev.agents import ClaudeAgent, LocalAgent
+
+    cfg = load_config(root)
+    spec = load_spec(root)
+    if problems := validate_spec(spec):
+        for p in problems:
+            print(f"PROBLEM: {p}")
+        return 1
+    opts = RunOptions(
+        max_escalations=(
+            args.max_escalations if args.max_escalations is not None else cfg["max_escalations"]
+        ),
+        local_timeout=cfg["local_timeout"],
+        claude_timeout=cfg["claude_timeout"],
+        verify_timeout=cfg["verify_timeout"],
+        only=args.only,
+    )
+    local = LocalAgent(model=cfg["local_model"], agent=cfg["local_agent"])
+    escalator = None
+    if not args.no_escalate and opts.max_escalations > 0:
+        escalator = ClaudeAgent(
+            model=cfg["claude_model"],
+            budget_usd=float(cfg["claude_budget_usd"]),
+            shell_allow=cfg["shell_allow"],
+        )
+    state = run(root, spec, local, escalator, opts)
+    print(f"report: {root / AUTODEV_DIR / 'state' / 'REPORT.md'}")
+    return 0 if all(state.get(t.id).status != BLOCKED for t in spec.tasks) else 2
+
+
+def cmd_status(root: Path, _: argparse.Namespace) -> int:
+    spec = load_spec(root)
+    state = load_state(root)
+    for t in spec.tasks:
+        st = state.get(t.id)
+        esc = " [escalated]" if st.escalated else ""
+        print(f"{st.status:8} {t.id:12} {t.title}{esc}  {st.reason}")
+    print(f"escalations: {state.escalations}, Claude cost: ${state.escalation_cost_usd:.2f}")
+    return 0
+
+
+def cmd_report(root: Path, _: argparse.Namespace) -> int:
+    cfg = load_config(root)
+    path = write_report(
+        root, load_spec(root), load_state(root), RunOptions(verify_timeout=cfg["verify_timeout"])
+    )
+    print(path.read_text(encoding="utf-8-sig"))
+    return 0
+
+
+def cmd_reset_task(root: Path, args: argparse.Namespace) -> int:
+    state = load_state(root)
+    spec = load_spec(root)
+    targets = (
+        [t.id for t in spec.tasks if state.get(t.id).status == BLOCKED]
+        if args.task == "blocked"
+        else [args.task]
+    )
+    for tid in targets:
+        st = state.get(tid)
+        st.status, st.reason, st.attempts, st.escalated = TODO, "", 0, False
+        print(f"reset {tid}")
+    if args.escalations:
+        state.escalations = 0
+    save_state(root, state)
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(prog="autodev", description=__doc__)
+    p.add_argument("-C", "--project", default=".", help="project root (default: cwd)")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("init", help="create .autodev/ with templates")
+    pc = sub.add_parser("plan-check", help="validate spec + tasks before an unattended run")
+    pc.add_argument("--run-verify", action="store_true", help="also run every verify command")
+    r = sub.add_parser("run", help="work through tasks unattended")
+    r.add_argument("--max-escalations", type=int, help="Claude escalations allowed this run")
+    r.add_argument("--no-escalate", action="store_true", help="local model only")
+    r.add_argument("--only", help="run just this task id")
+    sub.add_parser("status", help="show task states")
+    sub.add_parser("report", help="regenerate REPORT.md")
+    rt = sub.add_parser("reset-task", help="set a task (or 'blocked') back to todo")
+    rt.add_argument("task")
+    rt.add_argument("--escalations", action="store_true", help="also zero the escalation count")
+    args = p.parse_args(argv)
+
+    root = Path(args.project).resolve()
+    if args.cmd != "init" and not (root / AUTODEV_DIR / "tasks.json").exists():
+        print(f"no {AUTODEV_DIR}/tasks.json in {root}; run `autodev init` first")
+        return 1
+    if args.cmd == "init" and not gitops.is_repo(root):
+        print(f"warning: {root} is not a git repo; `autodev run` needs one")
+    handlers = {
+        "init": cmd_init,
+        "plan-check": cmd_plan_check,
+        "run": cmd_run,
+        "status": cmd_status,
+        "report": cmd_report,
+        "reset-task": cmd_reset_task,
+    }
+    return handlers[args.cmd](root, args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

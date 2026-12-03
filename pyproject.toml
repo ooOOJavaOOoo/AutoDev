@@ -1,0 +1,28 @@
+[project]
+name = "autodev"
+version = "0.1.0"
+description = "Unattended task loop for a local coding model (OpenCode + Ollama) with capped Claude escalation"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+autodev = "autodev.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["autodev*"]
+
+[tool.setuptools.package-data]
+autodev = ["templates/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100

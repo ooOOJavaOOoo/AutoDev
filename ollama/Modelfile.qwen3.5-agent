@@ -1,0 +1,20 @@
+# Agent-tuned Qwen3.5 9B for unattended tool-calling work (OpenCode autodev agent).
+# Build:  ollama create qwen3.5-agent -f ollama/Modelfile.qwen3.5-agent
+#
+# Why these values:
+# - temperature 0.6 (was 1.0): steadier tool-call JSON and fewer wandering edits.
+# - presence_penalty 1.0 + repeat_penalty 1.05: discourage repeating the same action.
+# - num_ctx 49152: room for OpenCode's system prompt + tools + task context without
+#   silent truncation (truncation drops the instructions and causes loops).
+#   Needs OLLAMA_FLASH_ATTENTION=1 and OLLAMA_KV_CACHE_TYPE=q8_0 to stay on a 12 GB GPU.
+#   If `ollama ps` shows any CPU share, lower to 40960.
+FROM qwen3.5:9b
+
+PARAMETER temperature 0.6
+PARAMETER top_p 0.95
+PARAMETER top_k 20
+PARAMETER min_p 0
+PARAMETER presence_penalty 1.0
+PARAMETER repeat_penalty 1.05
+PARAMETER num_ctx 49152
+PARAMETER num_predict 8192
