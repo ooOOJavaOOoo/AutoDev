@@ -51,6 +51,24 @@ def test_history_loop_detection() -> None:
     assert h.is_looping()
 
 
+def test_requirement_blocks_include_sub_bullets() -> None:
+    from autodev.prompts import _requirement_blocks
+
+    spec = (
+        "## Requirements\n"
+        "- REQ-001 **Paging.**\n"
+        "  - page >= 1\n"
+        "\n"
+        "  - limit <= 100\n"
+        "- REQ-002 Errors are 400.\n"
+        "  - detail text\n"
+        "- REQ-003 Other.\n"
+        "## Non-goals\n"
+    )
+    got = _requirement_blocks(spec, ["REQ-001", "REQ-003"])
+    assert got == ["- REQ-001 **Paging.**", "  - page >= 1", "  - limit <= 100", "- REQ-003 Other."]
+
+
 def test_out_of_scope_globs() -> None:
     assert out_of_scope(["app/a.py", "tests/t.py"], ["app/*.py"]) == ["tests/t.py"]
     assert out_of_scope(["app/sub/b.py"], ["app/**"]) == []

@@ -20,14 +20,33 @@ def _spec_excerpt(root: Path, task: Task) -> str:
         return ""
     text = spec.read_text(encoding="utf-8-sig", errors="replace")
     if task.requirements:
-        lines = [
-            ln
-            for ln in text.splitlines()
-            if any(re.search(rf"\b{re.escape(r)}\b", ln) for r in task.requirements)
-        ]
+        lines = _requirement_blocks(text, task.requirements)
         if lines:
             return "\n".join(lines)[:SPEC_LIMIT]
     return text[:SPEC_LIMIT]
+
+
+def _requirement_blocks(text: str, req_ids: list[str]) -> list[str]:
+    """Each line naming a wanted REQ id, plus its indented continuation lines."""
+    out: list[str] = []
+    all_lines = text.splitlines()
+    i = 0
+    while i < len(all_lines):
+        line = all_lines[i]
+        if any(re.search(rf"\b{re.escape(r)}\b", line) for r in req_ids):
+            indent = len(line) - len(line.lstrip())
+            out.append(line)
+            i += 1
+            while i < len(all_lines):
+                nxt = all_lines[i]
+                if nxt.strip() and len(nxt) - len(nxt.lstrip()) <= indent:
+                    break
+                if nxt.strip():
+                    out.append(nxt)
+                i += 1
+            continue
+        i += 1
+    return out
 
 
 def _file_blocks(root: Path, paths: list[str], label: str, budget: int) -> tuple[str, int]:
