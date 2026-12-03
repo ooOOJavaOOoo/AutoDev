@@ -134,6 +134,15 @@ def test_out_of_scope_edits_are_reverted(repo: Path) -> None:
     assert not (repo / "scratch.txt").exists()
 
 
+def test_task_already_satisfied_is_done_without_commit(repo: Path) -> None:
+    (repo / "mul.py").write_text("def mul(a, b):\n    return a * b\n")
+    sh(repo, "add", "-A")
+    sh(repo, "commit", "-qm", "mul already exists")
+    state = run(repo, load_spec(repo), FakeAgent("local", {"T1": {"calc.py": GOOD}}), None, OPTS)
+    assert state.get("T2").status == DONE, state.get("T2").reason
+    assert "no changes needed" in state.get("T2").reason
+
+
 def test_refuses_dirty_tree(repo: Path) -> None:
     (repo / "stray.py").write_text("x = 1\n")
     with pytest.raises(SystemExit, match="uncommitted"):

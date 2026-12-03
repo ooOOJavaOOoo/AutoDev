@@ -156,13 +156,19 @@ def work_task(
 
 def _finish(root: Path, task: Task, state: RunState, how: str, log: Logger) -> None:
     st = state.get(task.id)
-    try:
-        st.commit = gitops.commit_all(root, f"feat({task.id}): {task.title}\n\nautodev: {how}")
-    except gitops.GitError as e:
-        log(f"  commit failed: {e}")
-        gitops.reset_to(root, gitops.head(root))
-        _block(root, task, state, f"commit failed: {e}", log)
-        return
+    if gitops.is_clean(root):  # verify already passed: earlier tasks did the work
+        st.commit = gitops.head(root)
+        how += ", no changes needed"
+    else:
+        try:
+            st.commit = gitops.commit_all(
+                root, f"feat({task.id}): {task.title}\n\nautodev: {how}"
+            )
+        except gitops.GitError as e:
+            log(f"  commit failed: {e}")
+            gitops.reset_to(root, gitops.head(root))
+            _block(root, task, state, f"commit failed: {e}", log)
+            return
     st.status, st.reason = DONE, how
     save_state(root, state)
     log(f"  DONE via {how} -> {st.commit[:8]}")
