@@ -22,7 +22,7 @@ A 9B model loses track during long, open-ended sessions: the context fills up, t
 - **Escalation.** After `max_local_attempts` (default 3), `claude -p` gets the same task plus the history of failed attempts. Each call has a hard `--max-budget-usd` limit, and there's a per-run cap (`max_escalations`).
 - **Blocked tasks don't stop the run.** Their dependents are marked blocked too, and independent tasks keep going.
 
-## One-time machine setup (already done on this PC)
+## One-time machine setup
 1. **Agent model.** Lower temperature and a 48k context:
    `ollama create qwen3.5-agent -f ollama/Modelfile.qwen3.5-agent`
 2. **Ollama environment variables** (User scope), then restart Ollama:
