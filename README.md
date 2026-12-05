@@ -22,23 +22,20 @@ A 9B model loses track during long, open-ended sessions: the context fills up, t
 - **Escalation.** After `max_local_attempts` (default 3), `claude -p` gets the same task plus the history of failed attempts. Each call has a hard `--max-budget-usd` limit, and there's a per-run cap (`max_escalations`).
 - **Blocked tasks don't stop the run.** Their dependents are marked blocked too, and independent tasks keep going.
 
-## One-time machine setup (already done on this PC)
-1. **Agent model.** Lower temperature and a 48k context:
-   `ollama create qwen3.5-agent -f ollama/Modelfile.qwen3.5-agent`
-2. **Ollama environment variables** (User scope), then restart Ollama:
-   - `OLLAMA_FLASH_ATTENTION=1`
-   - `OLLAMA_KV_CACHE_TYPE=q8_0`
-   - `OLLAMA_CONTEXT_LENGTH=49152`
-   - `OLLAMA_KEEP_ALIVE=30m`
+## One-time machine setup (Windows)
 
-   Afterwards, `ollama ps` must show `100% GPU` with a context of `49152`.
-3. **OpenCode.** Add the model to `~/.config/opencode/opencode.json` under `providers.ollama.models`:
-   `"agent": {"modelID": "qwen3.5-agent", "limit": {"context": 49152, "output": 8192}}`
-   Then copy `opencode/agents/autodev.md` to `~/.config/opencode/agents/`.
-4. **`opencode` on PATH.** `~/.local/bin/opencode.cmd` wraps the CLI bundled with OpenCode Desktop (`%LOCALAPPDATA%\Programs\ai.opencode.desktop\resources\opencode-cli.exe`). autodev calls that exe directly. You can override it with `AUTODEV_OPENCODE`.
-5. **Claude CLI.** autodev uses `claude` from PATH, or the newest one bundled with Claude Desktop. You can override it with `AUTODEV_CLAUDE`.
-6. **Install autodev:** `pip install -e C:\source\autodev`
-7. **Install the planning command:** copy `claude/commands/autodev-plan.md` to `~/.claude/commands/`.
+### Quick setup: Use the setup agent
+Copy the contents of [setup-agent-instructions.md](setup-agent-instructions.md) and paste it into OpenCode or Claude Code. The agent will install everything automatically, including Python, Ollama, and all dependencies.
+
+### Manual setup
+If you prefer to set up manually:
+
+1. Install autodev: `pip install autodev` (or `pip install -e C:\source\autodev` from a checkout).
+2. Run `autodev setup`. This installs Ollama if needed, saves the recommended user-level Ollama settings, pulls `qwen3.5:9b`, and creates the `qwen3.5:9b-fast` model with a 49,152-token context. It also configures the OpenCode `ollama/agent` model and installs the bundled autodev agent file without replacing an existing one.
+   The model download needs several gigabytes of disk space. On the documented 12 GB GPU setup, `ollama ps` should show the model fully on GPU with a context of `49152`. If Ollama was already running during setup, restart it to apply the updated environment.
+3. **`opencode` on PATH.** `~/.local/bin/opencode.cmd` wraps the CLI bundled with OpenCode Desktop (`%LOCALAPPDATA%\Programs\ai.opencode.desktop\resources\opencode-cli.exe`). autodev calls that exe directly. You can override it with `AUTODEV_OPENCODE`.
+4. **Claude CLI.** autodev uses `claude` from PATH, or the newest one bundled with Claude Desktop. You can override it with `AUTODEV_CLAUDE`.
+5. **Install the planning command:** copy `claude/commands/autodev-plan.md` to `~/.claude/commands/`.
 
 ## Using it on a project
 ```powershell
