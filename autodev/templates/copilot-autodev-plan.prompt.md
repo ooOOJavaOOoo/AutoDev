@@ -1,4 +1,5 @@
 ---
+name: autodev-plan
 description: Turn a product idea or PRD into an autodev plan (SPEC.md, tasks.json, failing tests) that a small local model can execute unattended
 agent: agent
 ---
