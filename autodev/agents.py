@@ -185,9 +185,7 @@ class CopilotAgent:
 
     name = "copilot"
 
-    def __init__(
-        self, model: str = "", shell_allow: list[str] | None = None,
-    ) -> None:
+    def __init__(self, model: str = "", shell_allow: list[str] | None = None) -> None:
         self.exe = find_copilot()
         self.model = model
         self.shell_allow = shell_allow or DEFAULT_SHELL_ALLOW
@@ -198,7 +196,7 @@ class CopilotAgent:
             f"Do the task described in the file {prompt_file}. Follow its rules exactly.",
             "--no-color",
             "--allow-tool", "write",
-        ]
+        ]  # fmt: skip
         for c in self.shell_allow:
             cmd += ["--allow-tool", f"shell({c})"]
         cmd += ["--deny-tool", "shell(git)"]

@@ -1,6 +1,6 @@
 # autodev
 
-autodev lets your local model (Qwen3.5 9B on Ollama, run through OpenCode) build software unattended. Claude is used for two things only: **planning** at the start, and **rescuing stuck tasks**, with a cap on how often that happens.
+autodev lets your local model (Qwen3.5 9B on Ollama, run through OpenCode) build software unattended. Claude is used for two things only: **planning** at the start, and **rescuing stuck tasks**, with a cap on how often that happens. GitHub Copilot can do both jobs instead; see [GitHub Copilot mode](#github-copilot-mode).
 
 ```
  Claude (once)                local model (loop)                     Claude (rare, capped)
@@ -64,12 +64,12 @@ Work happens on a branch named `autodev/run-<timestamp>`, with one commit per ta
 | `local_agent` | `autodev` | OpenCode agent (step cap 40, no web, no history-changing git commands) |
 | `escalator` | `claude` | who rescues stuck tasks: `claude` (Claude Code CLI) or `copilot` (GitHub Copilot CLI) |
 | `copilot_model` | `""` | model passed to `copilot --model`; empty uses Copilot's default |
-| `max_escalations` | 5 | Claude calls allowed per run |
+| `max_escalations` | 5 | escalation calls (Claude or Copilot) allowed per run |
 | `claude_model` | `sonnet` | model used for escalations |
 | `claude_budget_usd` | 1.0 | hard dollar cap per escalation call |
 | `local_timeout` | 900 | seconds per local attempt |
 | `verify_timeout` | 600 | seconds per verify command |
-| `shell_allow` | python, pytest, ruff, mypy, … | commands Claude may run during an escalation |
+| `shell_allow` | python, pytest, ruff, mypy, … | commands the escalator may run during an escalation |
 
 ## GitHub Copilot mode
 

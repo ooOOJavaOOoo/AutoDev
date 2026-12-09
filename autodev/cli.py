@@ -39,17 +39,23 @@ def load_config(root: Path) -> dict:
 
 
 def make_escalator(cfg: dict, name: str | None = None):
+    """The escalation agent named by `name`, or by cfg["escalator"] when name is None."""
     from autodev.agents import ClaudeAgent, CopilotAgent
 
     value = name if name is not None else cfg["escalator"]
     if value == "claude":
-        return ClaudeAgent(model=cfg["claude_model"], budget_usd=float(cfg["claude_budget_usd"]), shell_allow=cfg["shell_allow"])
+        return ClaudeAgent(
+            model=cfg["claude_model"],
+            budget_usd=float(cfg["claude_budget_usd"]),
+            shell_allow=cfg["shell_allow"],
+        )
     if value == "copilot":
         return CopilotAgent(model=cfg["copilot_model"], shell_allow=cfg["shell_allow"])
     raise ValueError(f"unknown escalator '{value}'; use 'claude' or 'copilot'")
 
 
 def cmd_init(root: Path, args: argparse.Namespace) -> int:
+    copilot = getattr(args, "copilot", False)
     d = root / AUTODEV_DIR
     d.mkdir(exist_ok=True)
     for name in ("SPEC.md", "tasks.json"):
@@ -63,21 +69,19 @@ def cmd_init(root: Path, args: argparse.Namespace) -> int:
     (d / "state").mkdir(exist_ok=True)
     cfg = d / "config.json"
     if not cfg.exists():
-        cfg.write_text(json.dumps(dict(DEFAULT_CONFIG, escalator="copilot" if getattr(args, "copilot", False) else "claude"), indent=2) + "\n", encoding="utf-8")
+        data = dict(DEFAULT_CONFIG, escalator="copilot" if copilot else "claude")
+        cfg.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
         print(f"created {cfg}")
-    target = root / ".github" / "prompts" / "autodev-plan.prompt.md"
-    copilot = getattr(args, "copilot", False)
     if copilot:
+        target = root / ".github" / "prompts" / "autodev-plan.prompt.md"
         if target.exists():
             print(f"exists, left alone: {target}")
         else:
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(TEMPLATES / "copilot-autodev-plan.prompt.md", target)
             print(f"created {target}")
-    if copilot:
-        print("Next: in VS Code Copilot Chat run /autodev-plan to fill SPEC.md, tasks.json and the tests.")
-    else:
-        print("Next: in Claude Code run /autodev-plan to fill SPEC.md, tasks.json and the tests.")
+    where = "VS Code Copilot Chat" if copilot else "Claude Code"
+    print(f"Next: in {where} run /autodev-plan to fill SPEC.md, tasks.json and the tests.")
     return 0
 
 
@@ -194,12 +198,16 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("-C", "--project", default=".", help="project root (default: cwd)")
     sub = p.add_subparsers(dest="cmd", required=True)
     ini = sub.add_parser("init", help="create .autodev/ with templates")
-    ini.add_argument("--copilot", action="store_true", help="also install the Copilot /autodev-plan prompt and use Copilot for escalation")
+    ini.add_argument(
+        "--copilot",
+        action="store_true",
+        help="install the Copilot /autodev-plan prompt and escalate to Copilot",
+    )
     sub.add_parser("setup", help="install and configure Ollama (Windows)")
     pc = sub.add_parser("plan-check", help="validate spec + tasks before an unattended run")
     pc.add_argument("--run-verify", action="store_true", help="also run every verify command")
     r = sub.add_parser("run", help="work through tasks unattended")
-    r.add_argument("--max-escalations", type=int, help="Claude escalations allowed this run")
+    r.add_argument("--max-escalations", type=int, help="escalations allowed this run")
     r.add_argument("--no-escalate", action="store_true", help="local model only")
     r.add_argument("--only", help="run just this task id")
     r.add_argument("--escalator", default=None, help="claude or copilot (overrides config)")
