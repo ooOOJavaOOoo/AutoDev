@@ -101,6 +101,14 @@ def find_claude() -> str:
     raise FileNotFoundError("Claude Code CLI not found; set AUTODEV_CLAUDE")
 
 
+def find_copilot() -> str:
+    if env := os.environ.get("AUTODEV_COPILOT"):
+        return env
+    if found := shutil.which("copilot"):
+        return found
+    raise FileNotFoundError("GitHub Copilot CLI not found; set AUTODEV_COPILOT")
+
+
 def _write_prompt(root: Path, task: Task, prompt: str, who: str) -> Path:
     path = root / STATE_DIR / "prompts" / f"{task.id}.{who}.md"
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -169,6 +177,37 @@ class ClaudeAgent:
         res.cost_usd, text = _parse_claude_json(res.output)
         if text:
             res.output = text
+        return res
+
+
+class CopilotAgent:
+    """GitHub Copilot CLI as the escalation agent."""
+
+    name = "copilot"
+
+    def __init__(self, model: str = "", shell_allow: list[str] | None = None) -> None:
+        self.exe = find_copilot()
+        self.model = model
+        self.shell_allow = shell_allow or DEFAULT_SHELL_ALLOW
+
+    def build_cmd(self, prompt_file: Path) -> list[str]:
+        cmd = [
+            self.exe, "-p",
+            f"Do the task described in the file {prompt_file}. Follow its rules exactly.",
+            "--no-color",
+            "--allow-tool", "write",
+        ]  # fmt: skip
+        for c in self.shell_allow:
+            cmd += ["--allow-tool", f"shell({c})"]
+        cmd += ["--deny-tool", "shell(git)"]
+        if self.model:
+            cmd += ["--model", self.model]
+        return cmd
+
+    def run(self, root: Path, task: Task, prompt: str, timeout: int) -> AgentResult:
+        prompt_file = _write_prompt(root, task, prompt, "copilot")
+        res = run_process(self.build_cmd(prompt_file), root, timeout)
+        res.cost_usd = 0.0
         return res
 
 
