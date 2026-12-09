@@ -48,8 +48,66 @@ def test_init_copilot_leaves_existing_files_alone(
 
     assert target.read_text(encoding="utf-8") == "my own prompt", "existing prompt overwritten"
     assert f"exists, left alone: {target}" in out, f"expected 'exists, left alone' line:\n{out}"
-    cfg = json.loads((ad / "config.json").read_text(encoding="utf-8"))
-    assert cfg == {"escalator": "claude"}, "existing config.json must never be modified"
+
+
+def test_init_copilot_sets_escalator_in_existing_config(
+    tmp_path: Path, capsys: pytest.CaptureFixture
+) -> None:
+    ad = tmp_path / ".autodev"
+    ad.mkdir()
+    cfg_path = ad / "config.json"
+    # A pre-patch config: no escalator key, a custom value, written with a BOM like PowerShell.
+    cfg_path.write_text('{"max_escalations": 2, "claude_model": "opus"}', encoding="utf-8-sig")
+
+    assert main(["-C", str(tmp_path), "init", "--copilot"]) == 0
+    out = capsys.readouterr().out
+
+    cfg = json.loads(cfg_path.read_text(encoding="utf-8-sig"))
+    assert cfg == {"max_escalations": 2, "claude_model": "opus", "escalator": "copilot"}, (
+        f"init --copilot must add escalator copilot and keep every other key: {cfg}"
+    )
+    assert f'set "escalator": "copilot" in {cfg_path}' in out, f"expected a 'set' line:\n{out}"
+
+
+def test_init_copilot_switches_claude_and_is_idempotent(
+    tmp_path: Path, capsys: pytest.CaptureFixture
+) -> None:
+    ad = tmp_path / ".autodev"
+    ad.mkdir()
+    cfg_path = ad / "config.json"
+    cfg_path.write_text('{"escalator": "claude"}', encoding="utf-8")
+
+    assert main(["-C", str(tmp_path), "init", "--copilot"]) == 0
+    assert json.loads(cfg_path.read_text(encoding="utf-8")) == {"escalator": "copilot"}
+    first = cfg_path.read_bytes()
+    capsys.readouterr()
+
+    assert main(["-C", str(tmp_path), "init", "--copilot"]) == 0
+    out = capsys.readouterr().out
+    assert cfg_path.read_bytes() == first, "a config already set to copilot must not be rewritten"
+    assert "set \"escalator\"" not in out, f"nothing to set the second time:\n{out}"
+
+
+def test_init_copilot_bad_config_fails_without_changes(
+    tmp_path: Path, capsys: pytest.CaptureFixture
+) -> None:
+    ad = tmp_path / ".autodev"
+    ad.mkdir()
+    cfg_path = ad / "config.json"
+    cfg_path.write_text("{not json", encoding="utf-8")
+
+    assert main(["-C", str(tmp_path), "init", "--copilot"]) == 1
+    out = capsys.readouterr().out
+    assert cfg_path.read_text(encoding="utf-8") == "{not json", "broken config must not be touched"
+    assert f"autodev: cannot update {cfg_path}" in out, f"expected an error line:\n{out}"
+
+
+def test_plain_init_never_modifies_existing_config(tmp_path: Path) -> None:
+    ad = tmp_path / ".autodev"
+    ad.mkdir()
+    (ad / "config.json").write_text('{"escalator": "copilot"}', encoding="utf-8")
+    assert main(["-C", str(tmp_path), "init"]) == 0
+    assert (ad / "config.json").read_text(encoding="utf-8") == '{"escalator": "copilot"}'
 
 
 def test_plain_init_has_no_copilot_files(tmp_path: Path, capsys: pytest.CaptureFixture) -> None:

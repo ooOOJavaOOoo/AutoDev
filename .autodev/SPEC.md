@@ -27,7 +27,7 @@ autodev normally uses Claude for two jobs: planning (the `/autodev-plan` slash c
     - The line `Input: $ARGUMENTS` becomes `Input: ${input:idea:Product idea, or path to a PRD}`. The string `$ARGUMENTS` must not appear anywhere in the file.
 - REQ-009: `autodev init --copilot` does everything plain `autodev init` does, plus three things:
     - It copies `templates/copilot-autodev-plan.prompt.md` to `<project>/.github/prompts/autodev-plan.prompt.md`, creating folders as needed. If that file already exists, it leaves it alone and prints `exists, left alone: <path>`.
-    - A newly created `config.json` contains `"escalator": "copilot"`. An existing `config.json` is never modified.
+    - A newly created `config.json` contains `"escalator": "copilot"`. An existing `config.json` gets `"escalator": "copilot"` with every other key kept, and init prints `set "escalator": "copilot" in <path>`; a config already set to copilot is not rewritten. If the existing config is not a JSON object, init prints `autodev: cannot update <path>: <error>`, changes nothing, and returns 1. Plain `autodev init` never modifies an existing `config.json`.
     - The final hint line reads `Next: in VS Code Copilot Chat run /autodev-plan to fill SPEC.md, tasks.json and the tests.`
     Plain `autodev init` (without `--copilot`) creates no `.github` folder and writes `"escalator": "claude"`.
 - REQ-010: README.md documents the mode. It has a `## GitHub Copilot mode` section that mentions `autodev init --copilot`, `"escalator": "copilot"`, `autodev run --escalator copilot`, and `AUTODEV_COPILOT`. Its configuration table has rows for `escalator` and `copilot_model`.

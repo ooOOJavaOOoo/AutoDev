@@ -73,7 +73,7 @@ Work happens on a branch named `autodev/run-<timestamp>`, with one commit per ta
 
 ## GitHub Copilot mode
 
-Install the GitHub Copilot CLI (`npm install -g @github/copilot`) and log in once. autodev finds `copilot` on PATH, or set `AUTODEV_COPILOT` to its path. Run `autodev init --copilot` to install `.github/prompts/autodev-plan.prompt.md` (run `/autodev-plan` in VS Code Copilot Chat to plan) and write `"escalator": "copilot"` into a new config.json. For an existing project, set `"escalator": "copilot"` in `.autodev/config.json`, or run `autodev run --escalator copilot` for one run. Copilot reports no dollar cost; `max_escalations` is the only cap. `claude_timeout` is the timeout for either escalator.
+Install the GitHub Copilot CLI (`npm install -g @github/copilot`) and log in once. autodev finds `copilot` on PATH, or set `AUTODEV_COPILOT` to its path. Run `autodev init --copilot` to install `.github/prompts/autodev-plan.prompt.md` (run `/autodev-plan` in VS Code Copilot Chat to plan) and set `"escalator": "copilot"` in `.autodev/config.json`. This works in projects that ran `autodev init` before: the existing config keeps its other settings, and `SPEC.md` and `tasks.json` are left alone. Commit the changed files before `autodev run`. To use Copilot for a single run without changing the config, use `autodev run --escalator copilot`. Copilot reports no dollar cost; `max_escalations` is the only cap. `claude_timeout` is the timeout for either escalator.
 
 ## Writing good tasks (what makes the 9B model succeed)
 - 1–3 files per task. List them exactly; globs are allowed.

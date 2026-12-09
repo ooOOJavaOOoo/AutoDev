@@ -54,9 +54,29 @@ def make_escalator(cfg: dict, name: str | None = None):
     raise ValueError(f"unknown escalator '{value}'; use 'claude' or 'copilot'")
 
 
+def _read_config_for_update(path: Path) -> dict:
+    """An existing config.json as a dict; ValueError if it is not a JSON object."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, json.JSONDecodeError) as e:
+        raise ValueError(str(e)) from e
+    if not isinstance(data, dict):
+        raise ValueError("expected a JSON object")
+    return data
+
+
 def cmd_init(root: Path, args: argparse.Namespace) -> int:
     copilot = getattr(args, "copilot", False)
     d = root / AUTODEV_DIR
+    cfg = d / "config.json"
+    existing: dict | None = None
+    if copilot and cfg.exists():  # check before writing anything, so a bad file changes nothing
+        try:
+            existing = _read_config_for_update(cfg)
+        except ValueError as e:
+            print(f"autodev: cannot update {cfg}: {e}")
+            print('Fix the file, or set "escalator": "copilot" in it by hand.')
+            return 1
     d.mkdir(exist_ok=True)
     for name in ("SPEC.md", "tasks.json"):
         target = d / name
@@ -67,11 +87,14 @@ def cmd_init(root: Path, args: argparse.Namespace) -> int:
             print(f"created {target}")
     (d / ".gitignore").write_text("state/\n", encoding="utf-8")
     (d / "state").mkdir(exist_ok=True)
-    cfg = d / "config.json"
     if not cfg.exists():
         data = dict(DEFAULT_CONFIG, escalator="copilot" if copilot else "claude")
         cfg.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
         print(f"created {cfg}")
+    elif existing is not None and existing.get("escalator") != "copilot":
+        existing["escalator"] = "copilot"  # other keys and their order are kept
+        cfg.write_text(json.dumps(existing, indent=2) + "\n", encoding="utf-8")
+        print(f'set "escalator": "copilot" in {cfg}')
     if copilot:
         target = root / ".github" / "prompts" / "autodev-plan.prompt.md"
         if target.exists():
