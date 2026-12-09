@@ -18,6 +18,8 @@ TEMPLATES = Path(__file__).resolve().parent / "templates"
 DEFAULT_CONFIG = {
     "local_model": "ollama/agent",
     "local_agent": "autodev",
+    "escalator": "claude",
+    "copilot_model": "",
     "claude_model": "sonnet",
     "claude_budget_usd": 1.0,
     "max_escalations": 5,
@@ -34,6 +36,17 @@ def load_config(root: Path) -> dict:
     if p.exists():
         cfg.update(json.loads(p.read_text(encoding="utf-8-sig")))
     return cfg
+
+
+def make_escalator(cfg: dict, name: str | None = None):
+    from autodev.agents import ClaudeAgent, CopilotAgent
+
+    value = name if name is not None else cfg["escalator"]
+    if value == "claude":
+        return ClaudeAgent(model=cfg["claude_model"], budget_usd=float(cfg["claude_budget_usd"]), shell_allow=cfg["shell_allow"])
+    if value == "copilot":
+        return CopilotAgent(model=cfg["copilot_model"], shell_allow=cfg["shell_allow"])
+    raise ValueError(f"unknown escalator '{value}'; use 'claude' or 'copilot'")
 
 
 def cmd_init(root: Path, _: argparse.Namespace) -> int:
@@ -93,7 +106,7 @@ def cmd_plan_check(root: Path, args: argparse.Namespace) -> int:
 
 
 def cmd_run(root: Path, args: argparse.Namespace) -> int:
-    from autodev.agents import ClaudeAgent, LocalAgent
+    from autodev.agents import LocalAgent
 
     cfg = load_config(root)
     spec = load_spec(root)
@@ -113,11 +126,11 @@ def cmd_run(root: Path, args: argparse.Namespace) -> int:
     local = LocalAgent(model=cfg["local_model"], agent=cfg["local_agent"])
     escalator = None
     if not args.no_escalate and opts.max_escalations > 0:
-        escalator = ClaudeAgent(
-            model=cfg["claude_model"],
-            budget_usd=float(cfg["claude_budget_usd"]),
-            shell_allow=cfg["shell_allow"],
-        )
+        try:
+            escalator = make_escalator(cfg, args.escalator)
+        except (ValueError, FileNotFoundError) as e:
+            print(f"autodev: {e}")
+            return 1
     state = run(root, spec, local, escalator, opts)
     print(f"report: {root / AUTODEV_DIR / 'state' / 'REPORT.md'}")
     return 0 if all(state.get(t.id).status != BLOCKED for t in spec.tasks) else 2
@@ -176,6 +189,7 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--max-escalations", type=int, help="Claude escalations allowed this run")
     r.add_argument("--no-escalate", action="store_true", help="local model only")
     r.add_argument("--only", help="run just this task id")
+    r.add_argument("--escalator", default=None, help="claude or copilot (overrides config)")
     sub.add_parser("status", help="show task states")
     sub.add_parser("report", help="regenerate REPORT.md")
     rt = sub.add_parser("reset-task", help="set a task (or 'blocked') back to todo")
