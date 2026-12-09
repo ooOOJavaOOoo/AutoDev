@@ -101,7 +101,7 @@ def test_repeated_failure_stops_early_then_escalates(repo: Path) -> None:
     assert t1.status == DONE and t1.escalated
     assert state.escalations == 1 and state.escalation_cost_usd == pytest.approx(0.25)
     assert state.get("T2").status == DONE, "work continues after an escalation"
-    assert (repo / ".autodev/state/escalations.log").read_text().count("T1") == 1
+    assert (repo / ".autodev/state/escalations.log").read_text().count("\tT1\t") == 1
 
 
 def test_cap_blocks_task_and_its_dependents(repo: Path) -> None:

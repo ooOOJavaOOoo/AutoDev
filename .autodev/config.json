@@ -1,0 +1,22 @@
+{
+  "local_model": "ollama/agent",
+  "local_agent": "autodev",
+  "claude_model": "sonnet",
+  "claude_budget_usd": 1.0,
+  "max_escalations": 5,
+  "local_timeout": 900,
+  "claude_timeout": 1200,
+  "verify_timeout": 600,
+  "shell_allow": [
+    "python",
+    "py",
+    "pytest",
+    "ruff",
+    "mypy",
+    "uv",
+    "pip",
+    "node",
+    "npm",
+    "npx"
+  ]
+}

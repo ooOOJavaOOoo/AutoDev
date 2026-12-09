@@ -1,0 +1,139 @@
+{
+  "project": "autodev-copilot-mode",
+  "final_verify": "python -m pytest -q",
+  "tasks": [
+    {
+      "id": "T001",
+      "title": "Add find_copilot() and CopilotAgent to agents.py",
+      "requirements": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003"
+      ],
+      "deps": [],
+      "files": [
+        "autodev/agents.py"
+      ],
+      "context": [
+        "tests/test_copilot_agent.py"
+      ],
+      "instructions": "In autodev/agents.py add two things. Change nothing else.\n1. `def find_copilot() -> str:` placed right after `find_claude()`. Return os.environ['AUTODEV_COPILOT'] if it is set and non-empty; else `shutil.which(\"copilot\")` if it returns something; else `raise FileNotFoundError(\"GitHub Copilot CLI not found; set AUTODEV_COPILOT\")`.\n2. `class CopilotAgent:` placed after `class ClaudeAgent` and before `_parse_claude_json`. Class attribute `name = \"copilot\"`. `__init__(self, model: str = \"\", shell_allow: list[str] | None = None)` sets `self.exe = find_copilot()`, `self.model = model`, `self.shell_allow = shell_allow or DEFAULT_SHELL_ALLOW`.\n   `build_cmd(self, prompt_file: Path) -> list[str]` returns `[self.exe, \"-p\", f\"Do the task described in the file {prompt_file}. Follow its rules exactly.\", \"--no-color\", \"--allow-tool\", \"write\"]`, then for each c in self.shell_allow the two items `\"--allow-tool\", f\"shell({c})\"`, then `\"--deny-tool\", \"shell(git)\"`, then `\"--model\", self.model` only if self.model is non-empty.\n   `run(self, root: Path, task: Task, prompt: str, timeout: int) -> AgentResult`: `prompt_file = _write_prompt(root, task, prompt, \"copilot\")`; `res = run_process(self.build_cmd(prompt_file), root, timeout)` (no stdin); set `res.cost_usd = 0.0`; return res.",
+      "verify": "python -m pytest -q tests/test_copilot_agent.py",
+      "max_local_attempts": 3
+    },
+    {
+      "id": "T002",
+      "title": "Say 'Escalation cost' instead of 'Claude cost' in report and status",
+      "requirements": [
+        "REQ-007"
+      ],
+      "deps": [],
+      "files": [
+        "autodev/runner.py",
+        "autodev/cli.py"
+      ],
+      "context": [
+        "tests/test_copilot_report.py"
+      ],
+      "instructions": "Two one-line wording changes. Change nothing else.\n1. autodev/runner.py, function `write_report` (near the end of the file; open the file with your read tool if the prompt shows it truncated): replace the line\n   `f\"**Claude cost:** ${state.escalation_cost_usd:.2f}\",`\n   with\n   `f\"**Escalation cost:** ${state.escalation_cost_usd:.2f}\",`\n2. autodev/cli.py, function `cmd_status`: replace\n   `print(f\"escalations: {state.escalations}, Claude cost: ${state.escalation_cost_usd:.2f}\")`\n   with\n   `print(f\"escalations: {state.escalations}, escalation cost: ${state.escalation_cost_usd:.2f}\")`",
+      "verify": "python -m pytest -q tests/test_copilot_report.py",
+      "max_local_attempts": 3
+    },
+    {
+      "id": "T003",
+      "title": "Config keys, make_escalator() and `autodev run --escalator`",
+      "requirements": [
+        "REQ-004",
+        "REQ-005",
+        "REQ-006"
+      ],
+      "deps": [
+        "T001"
+      ],
+      "files": [
+        "autodev/cli.py"
+      ],
+      "context": [
+        "tests/test_copilot_cli.py"
+      ],
+      "instructions": "Edit autodev/cli.py only.\n1. In `DEFAULT_CONFIG` add `\"escalator\": \"claude\",` and `\"copilot_model\": \"\",` (put them just before `\"claude_model\"`).\n2. Add a module-level function after `load_config`:\n   `def make_escalator(cfg: dict, name: str | None = None):` that does `from autodev.agents import ClaudeAgent, CopilotAgent` inside the function, sets `value = name if name is not None else cfg[\"escalator\"]`, then: if value == \"claude\" return `ClaudeAgent(model=cfg[\"claude_model\"], budget_usd=float(cfg[\"claude_budget_usd\"]), shell_allow=cfg[\"shell_allow\"])`; if value == \"copilot\" return `CopilotAgent(model=cfg[\"copilot_model\"], shell_allow=cfg[\"shell_allow\"])`; otherwise `raise ValueError(f\"unknown escalator '{value}'; use 'claude' or 'copilot'\")`.\n3. In `cmd_run`: change the import to `from autodev.agents import LocalAgent`. Replace the block that builds `ClaudeAgent(...)` so that, inside the existing `if not args.no_escalate and opts.max_escalations > 0:`, it does `try: escalator = make_escalator(cfg, args.escalator)` / `except (ValueError, FileNotFoundError) as e: print(f\"autodev: {e}\"); return 1`. Keep `escalator = None` before the if. The tests replace `cli.run`, so keep calling the module-level name `run(root, spec, local, escalator, opts)`.\n4. In `main()`, after the line `r.add_argument(\"--only\", help=\"run just this task id\")` add `r.add_argument(\"--escalator\", default=None, help=\"claude or copilot (overrides config)\")`. Do NOT use argparse `choices`.",
+      "verify": "python -m pytest -q tests/test_copilot_cli.py",
+      "max_local_attempts": 3
+    },
+    {
+      "id": "T004",
+      "title": "Copilot prompt-file version of /autodev-plan",
+      "requirements": [
+        "REQ-008"
+      ],
+      "deps": [],
+      "files": [
+        "autodev/templates/copilot-autodev-plan.prompt.md"
+      ],
+      "context": [
+        "claude/commands/autodev-plan.md",
+        "tests/test_copilot_prompt.py"
+      ],
+      "instructions": "Create autodev/templates/copilot-autodev-plan.prompt.md, a VS Code Copilot prompt file. It is a copy of claude/commands/autodev-plan.md with only these changes:\n1. Replace the frontmatter (the block between the first two `---` lines) with exactly these four lines:\n   `---`\n   `description: Turn a product idea or PRD into an autodev plan (SPEC.md, tasks.json, failing tests) that a small local model can execute unattended`\n   `agent: agent`\n   `---`\n2. Replace the line `Input: $ARGUMENTS` with `Input: ${input:idea:Product idea, or path to a PRD}`. The text `$ARGUMENTS` must not appear anywhere.\nCopy every other line of the body unchanged, including all `## Step N:` sections. The easiest way: read claude/commands/autodev-plan.md and write the whole file out with the two edits. Do not shorten or summarize it; the test checks that the length is at least 80% of the original.",
+      "verify": "python -m pytest -q tests/test_copilot_prompt.py",
+      "max_local_attempts": 3
+    },
+    {
+      "id": "T005",
+      "title": "`autodev init --copilot`",
+      "requirements": [
+        "REQ-009"
+      ],
+      "deps": [
+        "T003",
+        "T004"
+      ],
+      "files": [
+        "autodev/cli.py"
+      ],
+      "context": [
+        "tests/test_copilot_init.py"
+      ],
+      "instructions": "Edit autodev/cli.py only. The file may be longer than the prompt shows; open it with your read tool to see `main()`.\n1. In `main()`, change `sub.add_parser(\"init\", help=\"create .autodev/ with templates\")` to `ini = sub.add_parser(\"init\", help=\"create .autodev/ with templates\")` followed by `ini.add_argument(\"--copilot\", action=\"store_true\", help=\"also install the Copilot /autodev-plan prompt and use Copilot for escalation\")`.\n2. In `cmd_init(root, args)` (rename the `_` parameter to `args`), set `copilot = getattr(args, \"copilot\", False)`.\n   - When it creates a new config.json, write `dict(DEFAULT_CONFIG, escalator=\"copilot\" if copilot else \"claude\")` instead of DEFAULT_CONFIG. Never touch an existing config.json.\n   - If copilot: `target = root / \".github\" / \"prompts\" / \"autodev-plan.prompt.md\"`. If target exists, print `f\"exists, left alone: {target}\"`. Otherwise `target.parent.mkdir(parents=True, exist_ok=True)`, `shutil.copy(TEMPLATES / \"copilot-autodev-plan.prompt.md\", target)`, print `f\"created {target}\"`.\n   - The last print is `Next: in VS Code Copilot Chat run /autodev-plan to fill SPEC.md, tasks.json and the tests.` when copilot, else the existing `Next: in Claude Code run /autodev-plan to fill SPEC.md, tasks.json and the tests.`\n   Return 0.",
+      "verify": "python -m pytest -q tests/test_copilot_init.py",
+      "max_local_attempts": 3
+    },
+    {
+      "id": "T006",
+      "title": "Document GitHub Copilot mode in README",
+      "requirements": [
+        "REQ-010"
+      ],
+      "deps": [],
+      "files": [
+        "README.md"
+      ],
+      "context": [
+        "tests/test_copilot_docs.py"
+      ],
+      "instructions": "Edit README.md only.\n1. In the `## Configuration (.autodev/config.json)` table, add these two lines right after the `local_agent` row (copy each line exactly, without the leading spaces):\n   | `escalator` | `claude` | who rescues stuck tasks: `claude` (Claude Code CLI) or `copilot` (GitHub Copilot CLI) |\n   | `copilot_model` | `\"\"` | model passed to `copilot --model`; empty uses Copilot's default |\n2. Add a new section `## GitHub Copilot mode` just before `## Writing good tasks`. In 6-15 lines, explain:\n   - Install the GitHub Copilot CLI (`npm install -g @github/copilot`) and log in once. autodev finds `copilot` on PATH, or set `AUTODEV_COPILOT` to its path.\n   - `autodev init --copilot` installs `.github/prompts/autodev-plan.prompt.md` (run `/autodev-plan` in VS Code Copilot Chat to plan) and writes `\"escalator\": \"copilot\"` into a new config.json.\n   - For an existing project, set `\"escalator\": \"copilot\"` in `.autodev/config.json`, or run `autodev run --escalator copilot` for one run.\n   - Copilot reports no dollar cost; `max_escalations` is the only cap. `claude_timeout` is the timeout for either escalator.\nInclude those literal strings: `autodev init --copilot`, `\"escalator\": \"copilot\"`, `autodev run --escalator copilot`, `AUTODEV_COPILOT`.",
+      "verify": "python -m pytest -q tests/test_copilot_docs.py",
+      "max_local_attempts": 3
+    },
+    {
+      "id": "T007",
+      "title": "End-to-end: autodev run escalates to a fake Copilot CLI",
+      "requirements": [],
+      "deps": [
+        "T001",
+        "T002",
+        "T003"
+      ],
+      "files": [
+        "autodev/agents.py",
+        "autodev/cli.py"
+      ],
+      "context": [
+        "tests/test_copilot_e2e.py"
+      ],
+      "instructions": "Make tests/test_copilot_e2e.py pass. It runs `autodev.cli.main([\"-C\", <repo>, \"run\"])` against a temporary git repo. AUTODEV_OPENCODE points to a fake that does nothing, and AUTODEV_COPILOT points to a fake `copilot` (a .bat on Windows) that writes calc.py and saves its argv as JSON. The local attempts fail, the run escalates through `make_escalator` -> `CopilotAgent.run` -> `run_process`, the fake writes the fix, verify passes, and the task is committed.\nIf earlier tasks are correct this may already pass; then change nothing. Otherwise fix only `CopilotAgent` in autodev/agents.py or `make_escalator`/`cmd_run` in autodev/cli.py. Do not edit the test.",
+      "verify": "python -m pytest -q tests/test_copilot_e2e.py",
+      "max_local_attempts": 3
+    }
+  ]
+}
