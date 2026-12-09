@@ -130,7 +130,7 @@ def cmd_status(root: Path, _: argparse.Namespace) -> int:
         st = state.get(t.id)
         esc = " [escalated]" if st.escalated else ""
         print(f"{st.status:8} {t.id:12} {t.title}{esc}  {st.reason}")
-    print(f"escalations: {state.escalations}, Claude cost: ${state.escalation_cost_usd:.2f}")
+    print(f"escalations: {state.escalations}, escalation cost: ${state.escalation_cost_usd:.2f}")
     return 0
 
 

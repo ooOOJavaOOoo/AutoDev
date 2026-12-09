@@ -254,7 +254,7 @@ def write_report(root: Path, spec: Spec, state: RunState, opts: RunOptions) -> P
     lines += [
         f"**Done:** {counts[DONE]}  **Blocked:** {counts[BLOCKED]}  **Todo:** {counts['todo']}",
         f"**Escalations:** {state.escalations} (cap {opts.max_escalations} per run), "
-        f"**Claude cost:** ${state.escalation_cost_usd:.2f}",
+        f"**Escalation cost:** ${state.escalation_cost_usd:.2f}",
         "",
     ]
     if spec.final_verify and counts["todo"] == 0:
