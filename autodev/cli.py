@@ -1,4 +1,4 @@
-"""autodev command line: init | plan-check | run | status | report | reset-task."""
+"""autodev command line: setup | init | plan-check | run | status | report | reset-task."""
 
 from __future__ import annotations
 
@@ -53,6 +53,17 @@ def cmd_init(root: Path, _: argparse.Namespace) -> int:
         cfg.write_text(json.dumps(DEFAULT_CONFIG, indent=2) + "\n", encoding="utf-8")
         print(f"created {cfg}")
     print("Next: in Claude Code run /autodev-plan to fill SPEC.md, tasks.json and the tests.")
+    return 0
+
+
+def cmd_setup(_: Path, __: argparse.Namespace) -> int:
+    from autodev.ollama_setup import SetupError, setup_ollama
+
+    try:
+        setup_ollama()
+    except SetupError as exc:
+        print(f"setup failed: {exc}", file=sys.stderr)
+        return 1
     return 0
 
 
@@ -158,6 +169,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("-C", "--project", default=".", help="project root (default: cwd)")
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("init", help="create .autodev/ with templates")
+    sub.add_parser("setup", help="install and configure Ollama (Windows)")
     pc = sub.add_parser("plan-check", help="validate spec + tasks before an unattended run")
     pc.add_argument("--run-verify", action="store_true", help="also run every verify command")
     r = sub.add_parser("run", help="work through tasks unattended")
@@ -172,13 +184,14 @@ def main(argv: list[str] | None = None) -> int:
     args = p.parse_args(argv)
 
     root = Path(args.project).resolve()
-    if args.cmd != "init" and not (root / AUTODEV_DIR / "tasks.json").exists():
+    if args.cmd not in {"init", "setup"} and not (root / AUTODEV_DIR / "tasks.json").exists():
         print(f"no {AUTODEV_DIR}/tasks.json in {root}; run `autodev init` first")
         return 1
     if args.cmd == "init" and not gitops.is_repo(root):
         print(f"warning: {root} is not a git repo; `autodev run` needs one")
     handlers = {
         "init": cmd_init,
+        "setup": cmd_setup,
         "plan-check": cmd_plan_check,
         "run": cmd_run,
         "status": cmd_status,

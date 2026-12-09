@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+import json
+
+import pytest
+
 from autodev.loopguard import AttemptRecord, History, error_signature, out_of_scope
 from autodev.tasks import BLOCKED, RunState, Spec, Task, next_ready, validate_spec
 
@@ -73,3 +77,64 @@ def test_out_of_scope_globs() -> None:
     assert out_of_scope(["app/a.py", "tests/t.py"], ["app/*.py"]) == ["tests/t.py"]
     assert out_of_scope(["app/sub/b.py"], ["app/**"]) == []
     assert out_of_scope(["x.py"], ["x.py"]) == []
+
+
+def test_configure_opencode_adds_model_without_replacing_existing_settings(tmp_path) -> None:
+    from autodev.ollama_setup import MODEL_NAME, configure_opencode
+
+    config_path = tmp_path / "opencode.json"
+    config_path.write_text(
+        json.dumps(
+            {
+                "theme": "dark",
+                "providers": {"ollama": {"models": {"other": {"modelID": "other-model"}}}},
+            }
+        ),
+        encoding="utf-8",
+    )
+    agent_template = tmp_path / "agent-template.md"
+    agent_template.write_text("agent config", encoding="utf-8")
+
+    configure_opencode(config_path, agent_template)
+
+    saved = json.loads(config_path.read_text(encoding="utf-8"))
+    assert saved["theme"] == "dark"
+    assert saved["providers"]["ollama"]["models"]["other"]["modelID"] == "other-model"
+    assert saved["providers"]["ollama"]["models"]["agent"] == {
+        "modelID": MODEL_NAME,
+        "limit": {"context": 49152, "output": 8192},
+    }
+    assert (tmp_path / "agents" / "autodev.md").read_text(encoding="utf-8") == "agent config"
+
+
+def test_configure_opencode_does_not_replace_existing_agent_file(tmp_path) -> None:
+    from autodev.ollama_setup import configure_opencode
+
+    config_path = tmp_path / "opencode.json"
+    agent_path = tmp_path / "agents" / "autodev.md"
+    agent_path.parent.mkdir()
+    agent_path.write_text("custom agent", encoding="utf-8")
+    agent_template = tmp_path / "agent-template.md"
+    agent_template.write_text("bundled agent", encoding="utf-8")
+
+    configure_opencode(config_path, agent_template)
+
+    assert agent_path.read_text(encoding="utf-8") == "custom agent"
+
+
+def test_setup_command_runs_without_project_autodev_files(tmp_path, monkeypatch) -> None:
+    from autodev import ollama_setup
+    from autodev.cli import main
+
+    monkeypatch.setattr(ollama_setup, "setup_ollama", lambda: None)
+
+    assert main(["--project", str(tmp_path), "setup"]) == 0
+
+
+def test_setup_is_windows_only(monkeypatch) -> None:
+    from autodev import ollama_setup
+
+    monkeypatch.setattr(ollama_setup.sys, "platform", "linux")
+
+    with pytest.raises(ollama_setup.SetupError, match="Windows only"):
+        ollama_setup.setup_ollama()
