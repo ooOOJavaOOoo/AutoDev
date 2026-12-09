@@ -198,8 +198,8 @@ class CopilotAgent:
             "--allow-tool", "write",
         ]  # fmt: skip
         for c in self.shell_allow:
-            cmd += ["--allow-tool", f"shell({c})"]
-        cmd += ["--deny-tool", "shell(git)"]
+            cmd += ["--allow-tool", f"shell({c}:*)"]  # :* = any args/subcommand
+        cmd += ["--deny-tool", "shell(git:*)"]  # bare shell(git) misses `git commit`
         if self.model:
             cmd += ["--model", self.model]
         return cmd

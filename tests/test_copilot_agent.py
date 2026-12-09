@@ -79,9 +79,9 @@ def test_build_cmd_exact_without_model(fake_exe: str, tmp_path: Path) -> None:
         f"Do the task described in the file {pf}. Follow its rules exactly.",
         "--no-color",
         "--allow-tool", "write",
-        "--allow-tool", "shell(python)",
-        "--allow-tool", "shell(pytest)",
-        "--deny-tool", "shell(git)",
+        "--allow-tool", "shell(python:*)",
+        "--allow-tool", "shell(pytest:*)",
+        "--deny-tool", "shell(git:*)",
     ]  # fmt: skip
     assert cmd == expected, f"build_cmd returned\n{cmd}\nexpected\n{expected}"
 
@@ -97,9 +97,9 @@ def test_build_cmd_never_allows_everything_or_git(fake_exe: str, tmp_path: Path)
     cmd = agents.CopilotAgent().build_cmd(tmp_path / "p.md")
     assert "--allow-all-tools" not in cmd, "never pass --allow-all-tools"
     assert "--model" not in cmd, "no --model flag when model is ''"
-    assert values_after(cmd, "--deny-tool") == ["shell(git)"]
+    assert values_after(cmd, "--deny-tool") == ["shell(git:*)"]
     allowed = values_after(cmd, "--allow-tool")
-    assert allowed == ["write"] + [f"shell({c})" for c in agents.DEFAULT_SHELL_ALLOW], (
+    assert allowed == ["write"] + [f"shell({c}:*)" for c in agents.DEFAULT_SHELL_ALLOW], (
         f"--allow-tool values wrong: {allowed}"
     )
 

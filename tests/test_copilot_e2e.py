@@ -124,7 +124,7 @@ def test_run_escalates_to_copilot(setup, how: str) -> None:
     assert args[0] == "-p", f"first argument must be -p: {args}"
     assert "T1.copilot.md" in args[1], f"-p text must name the prompt file: {args[1]}"
     i = args.index("--deny-tool")
-    assert args[i + 1] == "shell(git)", f"git must be denied: {args}"
+    assert args[i + 1] == "shell(git:*)", f"all git subcommands must be denied: {args}"
 
     assert git(root, "show", "HEAD:calc.py").replace("\r\n", "\n") == GOOD, "fix not committed"
     assert git(root, "status", "--porcelain").strip() == "", "working tree should be clean"
