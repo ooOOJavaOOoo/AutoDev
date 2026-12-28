@@ -110,7 +110,12 @@ def test_plain_init_never_modifies_existing_config(tmp_path: Path) -> None:
     assert (ad / "config.json").read_text(encoding="utf-8") == '{"escalator": "copilot"}'
 
 
-def test_plain_init_has_no_copilot_files(tmp_path: Path, capsys: pytest.CaptureFixture) -> None:
+def test_plain_init_has_no_copilot_files(
+    tmp_path: Path, capsys: pytest.CaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from autodev import agents
+
+    monkeypatch.setattr(agents, "find_claude", lambda: "C:/fake/claude.exe")  # Claude installed
     assert main(["-C", str(tmp_path), "init"]) == 0
     out = capsys.readouterr().out
     assert not (tmp_path / ".github").exists(), "plain init must not create .github/"

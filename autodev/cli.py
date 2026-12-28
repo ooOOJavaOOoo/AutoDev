@@ -39,6 +39,46 @@ def load_config(root: Path) -> dict:
     return cfg
 
 
+ESCALATOR_LABEL = {"claude": "Claude Code CLI", "copilot": "GitHub Copilot CLI"}
+
+
+def _cli_found(name: str) -> bool:
+    """True when the escalator CLI `name` ("claude" or "copilot") can be found."""
+    from autodev import agents
+
+    lookup = agents.find_claude if name == "claude" else agents.find_copilot
+    try:
+        lookup()
+    except FileNotFoundError:
+        return False
+    return True
+
+
+def default_escalator() -> str:
+    """Claude when its CLI is installed, else Copilot when that is, else Claude."""
+    if not _cli_found("claude") and _cli_found("copilot"):
+        return "copilot"
+    return "claude"
+
+
+def missing_escalator_hint(missing: str) -> list[str]:
+    """What to do when the escalator CLI `missing` is not installed."""
+    lines = []
+    other = "copilot" if missing == "claude" else "claude"
+    if other in ESCALATOR_LABEL and _cli_found(other):
+        switch = (
+            "`autodev init --copilot`"
+            if other == "copilot"
+            else 'set "escalator": "claude" in .autodev/config.json'
+        )
+        lines.append(
+            f"The {ESCALATOR_LABEL[other]} is installed: run `autodev run --escalator {other}`, "
+            f"or {switch} to switch this project."
+        )
+    lines.append("To run without escalation: `autodev run --no-escalate`.")
+    return lines
+
+
 def make_escalator(cfg: dict, name: str | None = None):
     """The escalation agent named by `name`, or by cfg["escalator"] when name is None."""
     from autodev.agents import ClaudeAgent, CopilotAgent
@@ -51,7 +91,11 @@ def make_escalator(cfg: dict, name: str | None = None):
             shell_allow=cfg["shell_allow"],
         )
     if value == "copilot":
-        return CopilotAgent(model=cfg["copilot_model"], shell_allow=cfg["shell_allow"], max_credits=float(cfg["copilot_max_credits"]))
+        return CopilotAgent(
+            model=cfg["copilot_model"],
+            shell_allow=cfg["shell_allow"],
+            max_credits=float(cfg["copilot_max_credits"]),
+        )
     raise ValueError(f"unknown escalator '{value}'; use 'claude' or 'copilot'")
 
 
@@ -89,7 +133,10 @@ def cmd_init(root: Path, args: argparse.Namespace) -> int:
     (d / ".gitignore").write_text("state/\n", encoding="utf-8")
     (d / "state").mkdir(exist_ok=True)
     if not cfg.exists():
-        data = dict(DEFAULT_CONFIG, escalator="copilot" if copilot else "claude")
+        escalator = "copilot" if copilot else default_escalator()
+        if escalator == "copilot" and not copilot:
+            print("Claude Code CLI not found, GitHub Copilot CLI found: escalating to Copilot")
+        data = dict(DEFAULT_CONFIG, escalator=escalator)
         cfg.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
         print(f"created {cfg}")
     elif existing is not None and existing.get("escalator") != "copilot":
@@ -112,7 +159,16 @@ def cmd_init(root: Path, args: argparse.Namespace) -> int:
             skill.parent.mkdir(parents=True, exist_ok=True)
             skill.write_text(skill_text(), encoding="utf-8", newline="\n")
             print(f"created {skill}")
-    where = "VS Code Copilot Chat" if copilot else "Claude Code"
+    try:
+        chosen = _read_config_for_update(cfg).get("escalator", "claude")
+    except ValueError:
+        chosen = "claude"
+    if copilot:
+        where = "VS Code Copilot Chat"
+    elif chosen == "copilot":
+        where = "Copilot (the `copilot` CLI or VS Code Copilot Chat)"
+    else:
+        where = "Claude Code"
     print(f"Next: in {where} run /autodev-plan to fill SPEC.md, tasks.json and the tests.")
     return 0
 
@@ -185,8 +241,13 @@ def cmd_run(root: Path, args: argparse.Namespace) -> int:
     if not args.no_escalate and opts.max_escalations > 0:
         try:
             escalator = make_escalator(cfg, args.escalator)
-        except (ValueError, FileNotFoundError) as e:
+        except ValueError as e:
             print(f"autodev: {e}")
+            return 1
+        except FileNotFoundError as e:
+            print(f"autodev: {e}")
+            for line in missing_escalator_hint(args.escalator or cfg["escalator"]):
+                print(line)
             return 1
     state = run(root, spec, local, escalator, opts)
     print(f"report: {root / AUTODEV_DIR / 'state' / 'REPORT.md'}")
@@ -262,8 +323,15 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="install the Copilot /autodev-plan prompt and escalate to Copilot",
     )
-    setp = sub.add_parser("setup", help="install /autodev-plan for Claude Code and Copilot Chat, check CLIs, set up Ollama")
-    setp.add_argument("--skip-ollama", action="store_true", help="only install the /autodev-plan commands and check the CLIs")
+    setp = sub.add_parser(
+        "setup",
+        help="install /autodev-plan for Claude Code and Copilot Chat, check CLIs, set up Ollama",
+    )
+    setp.add_argument(
+        "--skip-ollama",
+        action="store_true",
+        help="only install the /autodev-plan commands and check the CLIs",
+    )
     pc = sub.add_parser("plan-check", help="validate spec + tasks before an unattended run")
     pc.add_argument("--run-verify", action="store_true", help="also run every verify command")
     r = sub.add_parser("run", help="work through tasks unattended")
@@ -280,7 +348,8 @@ def main(argv: list[str] | None = None) -> int:
     args = p.parse_args(argv)
 
     root = Path(args.project).resolve()
-    if args.cmd not in {"init", "setup", "doctor"} and not (root / AUTODEV_DIR / "tasks.json").exists():
+    needs_project = args.cmd not in {"init", "setup", "doctor"}
+    if needs_project and not (root / AUTODEV_DIR / "tasks.json").exists():
         print(f"no {AUTODEV_DIR}/tasks.json in {root}; run `autodev init` first")
         return 1
     if args.cmd == "init" and not gitops.is_repo(root):
