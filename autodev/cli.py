@@ -109,12 +109,21 @@ def cmd_init(root: Path, args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_setup(_: Path, __: argparse.Namespace) -> int:
-    from autodev.ollama_setup import SetupError, setup_ollama
+def cmd_setup(_: Path, args: argparse.Namespace) -> int:
+    from autodev import install
+    from autodev import ollama_setup
 
     try:
-        setup_ollama()
-    except SetupError as exc:
+        install.install_planning_commands()
+    except OSError as exc:
+        print(f"setup failed: {exc}", file=sys.stderr)
+        return 1
+    install.check_escalators()
+    if getattr(args, "skip_ollama", False):
+        return 0
+    try:
+        ollama_setup.setup_ollama()
+    except ollama_setup.SetupError as exc:
         print(f"setup failed: {exc}", file=sys.stderr)
         return 1
     return 0
@@ -227,7 +236,8 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="install the Copilot /autodev-plan prompt and escalate to Copilot",
     )
-    sub.add_parser("setup", help="install and configure Ollama (Windows)")
+    setp = sub.add_parser("setup", help="install /autodev-plan for Claude Code and Copilot Chat, check CLIs, set up Ollama")
+    setp.add_argument("--skip-ollama", action="store_true", help="only install the /autodev-plan commands and check the CLIs")
     pc = sub.add_parser("plan-check", help="validate spec + tasks before an unattended run")
     pc.add_argument("--run-verify", action="store_true", help="also run every verify command")
     r = sub.add_parser("run", help="work through tasks unattended")
