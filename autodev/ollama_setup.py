@@ -22,19 +22,91 @@ OLLAMA_ENV = {
     "OLLAMA_KEEP_ALIVE": "30m",
 }
 
+# Constants for model checks (REQ-014)
+OLLAMA_URL = "http://127.0.0.1:11434"
+EXPECTED_CONTEXT = 49152
+SLOW_TOKENS_PER_SEC = 60
+
 
 class SetupError(RuntimeError):
     """A user-actionable error while setting up Ollama."""
 
 
-def _find_ollama() -> str | None:
-    if found := shutil.which("ollama"):
-        return found
-    candidates = [
-        Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Ollama" / "ollama.exe",
-        Path(os.environ.get("ProgramFiles", "C:\\Program Files")) / "Ollama" / "ollama.exe",
-    ]
-    return next((str(path) for path in candidates if path.is_file()), None)
+def _api(base_url: str, path: str, body: dict | None = None) -> dict:
+    data = json.dumps(body).encode() if body is not None else None
+    req = urllib.request.Request(base_url + path, data=data, headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=600) as r:
+        return json.loads(r.read())
+
+
+def check_model(
+    base_url: str = OLLAMA_URL, model: str = MODEL_NAME
+) -> dict:
+    body = {
+        "model": model,
+        "prompt": "Write a Python function that checks whether a string is a palindrome.",
+        "stream": False,
+        "think": False,
+        "options": {"num_predict": 128},
+    }
+
+    # Warm-up call
+    _api(base_url, "/api/generate", body)
+    # Measured call
+    r = _api(base_url, "/api/generate", body)
+    tok_s = r["eval_count"] / (r["eval_duration"] / 1e9)
+
+    ps = _api(base_url, "/api/ps")
+    model_entry = None
+    for m in ps["models"]:
+        if (m.get("name") or "") in (model, model + ":latest") or \
+           (m.get("model") or "") in (model, model + ":latest"):
+            model_entry = m
+            break
+
+    if model_entry is None:
+        raise SetupError(f"{model} is not loaded after a test run; check `ollama ps`")
+
+    gpu_share = model_entry["size_vram"] / model_entry["size"] if model_entry["size"] else 1.0
+    others = [x["name"] for x in ps["models"] if x is not model_entry]
+
+    return {
+        "tok_s": tok_s,
+        "gpu_share": gpu_share,
+        "context": model_entry["context_length"],
+        "others": others,
+    }
+
+
+def report_model(result: dict) -> list[str]:
+    pct = round(result["gpu_share"] * 100)
+    lines = [f"{MODEL_NAME}: {result['tok_s']:.0f} tokens/s, {pct}% on GPU, context {result['context']}"]
+
+    if pct < 100:
+        lines.append(
+            f"warning: {100 - pct}% of the model is on the CPU, which makes it several times slower. Close "
+            "other programs that use the GPU (games, video, browsers with hardware acceleration, "
+            "other models), then run `autodev doctor` again."
+        )
+
+    if result["context"] != EXPECTED_CONTEXT:
+        lines.append(
+            f"warning: context is {result['context']}, expected 49152; run `autodev setup` to rebuild {MODEL_NAME}."
+        )
+
+    if result.get("others"):
+        lines.append(
+            f"warning: other models are loaded at the same time ({', '.join(result['others'])}) and share GPU memory; "
+            "unload them with `ollama stop <name>`."
+        )
+
+    if result["tok_s"] < SLOW_TOKENS_PER_SEC and pct == 100:
+        lines.append(
+            "note: below 60 tokens/s with the model fully on the GPU, the GPU itself is the limit "
+            "(memory bandwidth); a 12 GB RTX 3080 runs this model at about 100-115 tokens/s."
+        )
+
+    return lines
 
 
 def _set_user_environment() -> None:
@@ -155,6 +227,16 @@ def configure_opencode(config_path: Path, agent_template: Path) -> None:
         shutil.copyfile(agent_template, agent_path)
 
 
+def _find_ollama() -> str | None:
+    if found := shutil.which("ollama"):
+        return found
+    candidates = [
+        Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Ollama" / "ollama.exe",
+        Path(os.environ.get("ProgramFiles", "C:\\Program Files")) / "Ollama" / "ollama.exe",
+    ]
+    return next((str(path) for path in candidates if path.is_file()), None)
+
+
 def setup_ollama() -> None:
     if sys.platform != "win32":
         raise SetupError("`autodev setup` currently supports Windows only.")
@@ -182,5 +264,26 @@ def setup_ollama() -> None:
 
     config_path = Path.home() / ".config" / "opencode" / "opencode.json"
     configure_opencode(config_path, TEMPLATES / "opencode-agent.md")
+    print(gpu_info())
+    try:
+        result = check_model()
+    except (OSError, SetupError) as exc:
+        print(f"warning: could not measure the model speed: {exc}; run `autodev doctor` later")
+    else:
+        for line in report_model(result):
+            print(line)
     print(f"Ollama is ready with {MODEL_NAME}; OpenCode's `ollama/agent` alias is configured.")
     print("Restart Ollama if it was already running so the new environment settings take effect.")
+
+
+def gpu_info() -> str:
+    try:
+        r = subprocess.run(["nvidia-smi", "--query-gpu=name,memory.total,memory.used", "--format=csv,noheader"], capture_output=True, text=True, check=False)
+    except OSError:
+        return "GPU: nvidia-smi not found; without an NVIDIA GPU Ollama runs on the CPU and is much slower"
+
+    if r.returncode != 0 or not r.stdout:
+        return "GPU: nvidia-smi not found; without an NVIDIA GPU Ollama runs on the CPU and is much slower"
+
+    name, total, used = [p.strip() for p in r.stdout.splitlines()[0].split(",")]
+    return f"GPU: {name}, {total} total, {used} in use"

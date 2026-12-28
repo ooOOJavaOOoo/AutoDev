@@ -13,7 +13,7 @@ Input: ${input:idea:Product idea, or path to a PRD}
 - If something essential is ambiguous and a wrong guess would waste the run, ask the user up to 3 short questions. Otherwise choose sensible defaults and record them under "Conventions".
 
 ## Step 2: Write `.autodev/SPEC.md`
-Use the existing template (run `autodev init` first if `.autodev/` is missing). Include:
+Use the existing template. First run `autodev init --copilot` in the terminal, even if `.autodev/` exists: it keeps SPEC.md, tasks.json and your other settings, and sets `"escalator": "copilot"` so stuck tasks escalate to the GitHub Copilot CLI. Include:
 - Testable requirements with stable IDs (`REQ-001`…). Each one is a behaviour a test can check.
 - Non-goals, so the agent doesn't over-build.
 - Conventions a small model would otherwise guess: file layout, naming, error format, how to run tests.
@@ -47,5 +47,5 @@ Rules for each task. These are what make a 9B model succeed:
 ## Step 5: Self-check, then hand off
 1. Run `autodev plan-check --run-verify` and fix every PROBLEM. Every REQ must be covered, every task's verify must fail, there must be no cycles, and the Definition of usable must be present.
 2. Read the plan once more as if you were a weak model seeing only one task at a time, with no memory of the others. Rewrite any task that needs information it doesn't contain.
-3. Commit `.autodev/SPEC.md`, `.autodev/tasks.json`, `.autodev/config.json`, `.autodev/.gitignore`, and the tests (`chore: autodev plan for <scope>`).
-4. Tell the user how many tasks there are, the expected order, any risky tasks, and the command to start: `autodev run` (optionally `--max-escalations N`).
+3. Commit `.autodev/SPEC.md`, `.autodev/tasks.json`, `.autodev/config.json`, `.autodev/.gitignore`, `.github/prompts/autodev-plan.prompt.md`, `.github/skills/autodev-plan/SKILL.md`, and the tests (`chore: autodev plan for <scope>`).
+4. Tell the user how many tasks there are, the expected order, any risky tasks, and the command to start: `autodev run` (optionally `--max-escalations N`). Stuck tasks escalate to the GitHub Copilot CLI. Do not run `autodev run` yourself: the user starts it in a terminal, and nobody edits files while it runs.

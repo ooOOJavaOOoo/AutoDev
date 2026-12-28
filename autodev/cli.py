@@ -20,6 +20,7 @@ DEFAULT_CONFIG = {
     "local_agent": "autodev",
     "escalator": "claude",
     "copilot_model": "",
+    "copilot_max_credits": 0,
     "claude_model": "sonnet",
     "claude_budget_usd": 1.0,
     "max_escalations": 5,
@@ -50,7 +51,7 @@ def make_escalator(cfg: dict, name: str | None = None):
             shell_allow=cfg["shell_allow"],
         )
     if value == "copilot":
-        return CopilotAgent(model=cfg["copilot_model"], shell_allow=cfg["shell_allow"])
+        return CopilotAgent(model=cfg["copilot_model"], shell_allow=cfg["shell_allow"], max_credits=float(cfg["copilot_max_credits"]))
     raise ValueError(f"unknown escalator '{value}'; use 'claude' or 'copilot'")
 
 
@@ -103,17 +104,34 @@ def cmd_init(root: Path, args: argparse.Namespace) -> int:
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(TEMPLATES / "copilot-autodev-plan.prompt.md", target)
             print(f"created {target}")
+        skill = root / ".github" / "skills" / "autodev-plan" / "SKILL.md"
+        if skill.exists():
+            print(f"exists, left alone: {skill}")
+        else:
+            from autodev.install import skill_text
+            skill.parent.mkdir(parents=True, exist_ok=True)
+            skill.write_text(skill_text(), encoding="utf-8", newline="\n")
+            print(f"created {skill}")
     where = "VS Code Copilot Chat" if copilot else "Claude Code"
     print(f"Next: in {where} run /autodev-plan to fill SPEC.md, tasks.json and the tests.")
     return 0
 
 
-def cmd_setup(_: Path, __: argparse.Namespace) -> int:
-    from autodev.ollama_setup import SetupError, setup_ollama
+def cmd_setup(_: Path, args: argparse.Namespace) -> int:
+    from autodev import install
+    from autodev import ollama_setup
 
     try:
-        setup_ollama()
-    except SetupError as exc:
+        install.install_planning_commands()
+    except OSError as exc:
+        print(f"setup failed: {exc}", file=sys.stderr)
+        return 1
+    install.check_escalators()
+    if getattr(args, "skip_ollama", False):
+        return 0
+    try:
+        ollama_setup.setup_ollama()
+    except ollama_setup.SetupError as exc:
         print(f"setup failed: {exc}", file=sys.stderr)
         return 1
     return 0
@@ -213,6 +231,24 @@ def cmd_reset_task(root: Path, args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_doctor(_: Path, __: argparse.Namespace) -> int:
+    from autodev import install
+    from autodev import ollama_setup
+
+    print(ollama_setup.gpu_info())
+    code = 0
+    try:
+        result = ollama_setup.check_model()
+    except (OSError, ollama_setup.SetupError) as exc:
+        print(f"autodev: model check failed: {exc}")
+        code = 1
+    else:
+        for line in ollama_setup.report_model(result):
+            print(line)
+    install.check_escalators()
+    return code
+
+
 def main(argv: list[str] | None = None) -> int:
     for stream in (sys.stdout, sys.stderr):  # model output may hold chars cp1252 can't print
         if hasattr(stream, "reconfigure"):
@@ -226,7 +262,8 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="install the Copilot /autodev-plan prompt and escalate to Copilot",
     )
-    sub.add_parser("setup", help="install and configure Ollama (Windows)")
+    setp = sub.add_parser("setup", help="install /autodev-plan for Claude Code and Copilot Chat, check CLIs, set up Ollama")
+    setp.add_argument("--skip-ollama", action="store_true", help="only install the /autodev-plan commands and check the CLIs")
     pc = sub.add_parser("plan-check", help="validate spec + tasks before an unattended run")
     pc.add_argument("--run-verify", action="store_true", help="also run every verify command")
     r = sub.add_parser("run", help="work through tasks unattended")
@@ -239,10 +276,11 @@ def main(argv: list[str] | None = None) -> int:
     rt = sub.add_parser("reset-task", help="set a task (or 'blocked') back to todo")
     rt.add_argument("task")
     rt.add_argument("--escalations", action="store_true", help="also zero the escalation count")
+    sub.add_parser("doctor", help="check the GPU, local model speed and escalator CLIs")
     args = p.parse_args(argv)
 
     root = Path(args.project).resolve()
-    if args.cmd not in {"init", "setup"} and not (root / AUTODEV_DIR / "tasks.json").exists():
+    if args.cmd not in {"init", "setup", "doctor"} and not (root / AUTODEV_DIR / "tasks.json").exists():
         print(f"no {AUTODEV_DIR}/tasks.json in {root}; run `autodev init` first")
         return 1
     if args.cmd == "init" and not gitops.is_repo(root):
@@ -250,6 +288,7 @@ def main(argv: list[str] | None = None) -> int:
     handlers = {
         "init": cmd_init,
         "setup": cmd_setup,
+        "doctor": cmd_doctor,
         "plan-check": cmd_plan_check,
         "run": cmd_run,
         "status": cmd_status,

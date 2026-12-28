@@ -35,7 +35,8 @@ If you prefer to set up manually:
    The model download needs several gigabytes of disk space. On the documented 12 GB GPU setup, `ollama ps` should show the model fully on GPU with a context of `49152`. If Ollama was already running during setup, restart it to apply the updated environment.
 3. **`opencode` on PATH.** `~/.local/bin/opencode.cmd` wraps the CLI bundled with OpenCode Desktop (`%LOCALAPPDATA%\Programs\ai.opencode.desktop\resources\opencode-cli.exe`). autodev calls that exe directly. You can override it with `AUTODEV_OPENCODE`.
 4. **Claude CLI.** autodev uses `claude` from PATH, or the newest one bundled with Claude Desktop. You can override it with `AUTODEV_CLAUDE`.
-5. **Install the planning command:** copy `claude/commands/autodev-plan.md` to `~/.claude/commands/`.
+5. **Install the planning command for both chats:** run `autodev setup`, which installs `/autodev-plan` for Claude Code (`~/.claude/commands/autodev-plan.md`) and VS Code Copilot Chat (the VS Code user `prompts` folder), updates them when autodev changes, and a Copilot skill in `~/.copilot/skills/autodev-plan/SKILL.md` (used by the Copilot CLI and by VS Code's Copilot harness, which ignores prompt files). Run `autodev setup --skip-ollama` to do only that part.
+6. **Check with `autodev doctor`:** it prints the GPU, the local model's measured tokens/s, how much of it is on the GPU, its context, other loaded models and the escalator CLIs, with a warning for each problem; about 100-115 tokens/s is expected on a 12 GB RTX 3080.
 
 ## Using it on a project
 ```powershell
@@ -64,6 +65,7 @@ Work happens on a branch named `autodev/run-<timestamp>`, with one commit per ta
 | `local_agent` | `autodev` | OpenCode agent (step cap 40, no web, no history-changing git commands) |
 | `escalator` | `claude` | who rescues stuck tasks: `claude` (Claude Code CLI) or `copilot` (GitHub Copilot CLI) |
 | `copilot_model` | `""` | model passed to `copilot --model`; empty uses Copilot's default |
+| `copilot_max_credits` | 0 | per-call cap passed to `copilot --max-ai-credits`; 0 means no cap |
 | `max_escalations` | 5 | escalation calls (Claude or Copilot) allowed per run |
 | `claude_model` | `sonnet` | model used for escalations |
 | `claude_budget_usd` | 1.0 | hard dollar cap per escalation call |
@@ -73,7 +75,7 @@ Work happens on a branch named `autodev/run-<timestamp>`, with one commit per ta
 
 ## GitHub Copilot mode
 
-Install the GitHub Copilot CLI (`npm install -g @github/copilot`) and log in once. autodev finds `copilot` on PATH, or set `AUTODEV_COPILOT` to its path. Run `autodev init --copilot` to install `.github/prompts/autodev-plan.prompt.md` (run `/autodev-plan` in VS Code Copilot Chat to plan) and set `"escalator": "copilot"` in `.autodev/config.json`. This works in projects that ran `autodev init` before: the existing config keeps its other settings, and `SPEC.md` and `tasks.json` are left alone. Commit the changed files before `autodev run`. To use Copilot for a single run without changing the config, use `autodev run --escalator copilot`. Copilot reports no dollar cost; `max_escalations` is the only cap. `claude_timeout` is the timeout for either escalator.
+Install the GitHub Copilot CLI (`winget install GitHub.Copilot` or `npm install -g @github/copilot`) and log in once. autodev finds `copilot` on PATH, or set `AUTODEV_COPILOT` to its path. Run `autodev init --copilot` to install `.github/prompts/autodev-plan.prompt.md` (run `/autodev-plan` in VS Code Copilot Chat to plan) and set `"escalator": "copilot"` in `.autodev/config.json`. This works in projects that ran `autodev init` before: the existing config keeps its other settings, and `SPEC.md` and `tasks.json` are left alone. Commit the changed files before `autodev run`. To use Copilot for a single run without changing the config, use `autodev run --escalator copilot`. Copilot reports no dollar cost; `max_escalations` caps the number of calls and `copilot_max_credits` caps each one. When an escalation fails, its reason is shown in PROGRESS.md and the full output is saved in `.autodev/state/prompts/<task>.copilot.out.txt`, and a Copilot CLI that fails to run (not logged in, unknown model) is not called again in that run. `claude_timeout` is the timeout for either escalator.
 
 ## Writing good tasks (what makes the 9B model succeed)
 - 1–3 files per task. List them exactly; globs are allowed.
