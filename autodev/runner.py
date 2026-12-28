@@ -39,6 +39,8 @@ class Outcome:
     kind: str  # passed | failed | no-diff | timeout | agent-error
     verify_output: str = ""
     summary: str = ""
+    agent_tail: str = ""
+    exit_code: int = 0
 
 
 class Logger:
@@ -78,6 +80,11 @@ def attempt(
 ) -> tuple[Outcome, float]:
     """One agent run + scope enforcement + verify. Leaves changes in place."""
     res = agent.run(root, task, prompt, timeout)
+    out = root / STATE_DIR / "prompts" / f"{task.id}.{agent.name}.out.txt"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(res.output, encoding="utf-8")
+    lines = [line.strip() for line in res.output.splitlines() if line.strip()]
+    tail = lines[-1][:200] if lines else ""
     if res.timed_out:
         log(f"  {agent.name}: timed out after {timeout}s")
     changed = gitops.changed_files(root)
@@ -89,7 +96,7 @@ def attempt(
     ok, vout = run_verify(root, task.verify, opts.verify_timeout)
     note = _last_line(res.output, "STUCK:") or _last_line(res.output, "DONE:")
     if ok:
-        return Outcome(True, "passed", vout, note), res.cost_usd
+        return Outcome(True, "passed", vout, note, tail, res.exit_code), res.cost_usd
     if res.timed_out:
         kind = "timeout"
     elif res.exit_code != 0 and not changed:
@@ -98,7 +105,7 @@ def attempt(
         kind = "no-diff"
     else:
         kind = "failed"
-    return Outcome(False, kind, vout, note), res.cost_usd
+    return Outcome(False, kind, vout, note, tail, res.exit_code), res.cost_usd
 
 
 def work_task(
@@ -150,8 +157,11 @@ def work_task(
     if outcome.passed:
         _finish(root, task, state, f"escalated (${cost:.2f})", log)
         return
+    log(f"  {escalator.name} exited {outcome.exit_code}: {outcome.agent_tail}")
     gitops.reset_to(root, checkpoint)
-    _block(root, task, state, f"escalation failed: {outcome.kind} {outcome.summary}", log)
+    _block(
+        root, task, state, f"escalation failed: {outcome.kind} {outcome.summary or outcome.agent_tail}", log
+    )
 
 
 def _finish(root: Path, task: Task, state: RunState, how: str, log: Logger) -> None:
@@ -186,7 +196,7 @@ def _append_escalation_log(root: Path, task: Task, outcome: Outcome, cost: float
     with p.open("a", encoding="utf-8") as f:
         f.write(
             f"{dt.datetime.now().isoformat(timespec='seconds')}\t{task.id}\t"
-            f"{outcome.kind}\t${cost:.4f}\t{outcome.summary}\n"
+            f"{outcome.kind}\t${cost:.4f}\t{outcome.summary}\t{outcome.agent_tail}\n"
         )
 
 
