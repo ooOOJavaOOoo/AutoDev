@@ -71,14 +71,20 @@ def test_copilot_step5_commits_the_prompt_file() -> None:
         "Step 5 item 3 (the commit list) must also name "
         f"`.github/prompts/autodev-plan.prompt.md`:\n{commit}"
     )
+    assert "`.github/skills/autodev-plan/SKILL.md`" in commit, (
+        "Step 5 item 3 (the commit list) must also name "
+        f"`.github/skills/autodev-plan/SKILL.md`:\n{commit}"
+    )
     assert "`.autodev/tasks.json`" in commit, f"keep the existing commit list:\n{commit}"
 
 
-def test_copilot_step5_says_escalation_goes_to_copilot() -> None:
+def test_copilot_step5_hand_off() -> None:
     hand_off = item(step(read(COPILOT_TPL), 5), 4)
-    assert "GitHub Copilot CLI" in hand_off, (
-        f"Step 5 item 4 must say stuck tasks escalate to the GitHub Copilot CLI:\n{hand_off}"
+    tail = (
+        " Stuck tasks escalate to the GitHub Copilot CLI. Do not run `autodev run` yourself: "
+        "the user starts it in a terminal, and nobody edits files while it runs."
     )
+    assert hand_off.endswith(tail), f"Step 5 item 4 must end with:\n{tail}\ngot:\n{hand_off}"
     assert "`autodev run`" in hand_off, f"keep the start command:\n{hand_off}"
 
 

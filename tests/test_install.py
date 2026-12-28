@@ -1,4 +1,4 @@
-"""autodev.install: planning-command folders and install_file (REQ-006 of SPEC.md)."""
+"""autodev.install: folders, write_if_changed and install_file (REQ-006 of SPEC.md)."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from autodev import install
 
 @pytest.fixture()
 def clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    for name in ("CLAUDE_CONFIG_DIR", "AUTODEV_VSCODE_USER", "XDG_CONFIG_HOME"):
+    for name in ("CLAUDE_CONFIG_DIR", "COPILOT_HOME", "AUTODEV_VSCODE_USER", "XDG_CONFIG_HOME"):
         monkeypatch.delenv(name, raising=False)
 
 
@@ -34,6 +34,27 @@ def test_claude_commands_dir_honours_claude_config_dir(
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "cfg"))
     assert install.claude_commands_dir() == tmp_path / "cfg" / "commands", (
         "with CLAUDE_CONFIG_DIR set it must be Path(CLAUDE_CONFIG_DIR) / 'commands'"
+    )
+
+
+# copilot_skills_dir ----------------------------------------------------
+
+
+def test_copilot_skills_dir_default(
+    clean_env: None, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(install.Path, "home", classmethod(lambda cls: tmp_path))
+    assert install.copilot_skills_dir() == tmp_path / ".copilot" / "skills", (
+        "without COPILOT_HOME it must be Path.home() / '.copilot' / 'skills'"
+    )
+
+
+def test_copilot_skills_dir_honours_copilot_home(
+    clean_env: None, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("COPILOT_HOME", str(tmp_path / "cop"))
+    assert install.copilot_skills_dir() == tmp_path / "cop" / "skills", (
+        "with COPILOT_HOME set it must be Path(COPILOT_HOME) / 'skills'"
     )
 
 
@@ -118,35 +139,13 @@ def test_install_file_up_to_date_does_not_write(tmp_path: Path) -> None:
     assert dest.stat().st_mtime_ns == before, "an up-to-date file must not be rewritten"
 
 
-# install_planning_commands ---------------------------------------------
-
-
-def test_install_planning_commands(
-    clean_env: None,
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-    capsys: pytest.CaptureFixture,
-) -> None:
-    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "claude"))
-    monkeypatch.setenv("AUTODEV_VSCODE_USER", str(tmp_path / "User"))
-    claude_dest = tmp_path / "claude" / "commands" / "autodev-plan.md"
-    copilot_dest = tmp_path / "User" / "prompts" / "autodev-plan.prompt.md"
-
-    result = install.install_planning_commands()
-
-    assert result == [("created", claude_dest), ("created", copilot_dest)], (
-        f"expected [('created', {claude_dest}), ('created', {copilot_dest})], got {result}"
-    )
-    assert claude_dest.read_bytes() == (install.TEMPLATES / "claude-autodev-plan.md").read_bytes()
-    assert copilot_dest.read_bytes() == (
-        install.TEMPLATES / "copilot-autodev-plan.prompt.md"
-    ).read_bytes()
-    out = capsys.readouterr().out
-    assert f"created: {claude_dest}" in out, f"expected 'created: <path>' lines:\n{out}"
-    assert f"created: {copilot_dest}" in out, f"expected 'created: <path>' lines:\n{out}"
-
-    again = install.install_planning_commands()
-    assert [s for s, _ in again] == ["up to date", "up to date"], f"second run: {again}"
+def test_write_if_changed(tmp_path: Path) -> None:
+    dest = tmp_path / "a" / "b" / "SKILL.md"
+    assert install.write_if_changed(b"one", dest) == "created", "new file must return 'created'"
+    assert dest.read_bytes() == b"one"
+    assert install.write_if_changed(b"one", dest) == "up to date"
+    assert install.write_if_changed(b"two", dest) == "updated"
+    assert dest.read_bytes() == b"two"
 
 
 def test_templates_points_at_package_templates() -> None:

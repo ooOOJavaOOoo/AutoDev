@@ -1,5 +1,5 @@
 {
-  "project": "autodev Copilot parity: plan in Copilot Chat, escalate to the Copilot CLI, setup installs both",
+  "project": "autodev Copilot parity: plan in Copilot Chat, escalate to the Copilot CLI, setup installs both, visible escalation failures",
   "final_verify": "python -m pytest -q",
   "tasks": [
     {
@@ -54,34 +54,52 @@
       "context": [
         "tests/test_plan_commands.py"
       ],
-      "instructions": "1. Create autodev/templates/claude-autodev-plan.md as an exact copy of claude/commands/autodev-plan.md by running: python -c \"import shutil; shutil.copyfile('claude/commands/autodev-plan.md', 'autodev/templates/claude-autodev-plan.md')\". Do not edit claude/commands/autodev-plan.md.\n2. In autodev/templates/copilot-autodev-plan.prompt.md, Step 2: the line that starts 'Use the existing template (run' must become exactly this one line: Use the existing template. First run `autodev init --copilot` in the terminal, even if `.autodev/` exists: it keeps SPEC.md, tasks.json and your other settings, and sets `\"escalator\": \"copilot\"` so stuck tasks escalate to the GitHub Copilot CLI. Include:\n3. Same file, Step 5 item 3: add `.github/prompts/autodev-plan.prompt.md` (if it is new) to the list of files to commit, keeping the existing names.\n4. Same file, Step 5 item 4: append the sentence ` Stuck tasks escalate to the GitHub Copilot CLI.` at the end of that line.\nKeep the frontmatter and every other line unchanged.",
+      "instructions": "1. Create autodev/templates/claude-autodev-plan.md as an exact copy of claude/commands/autodev-plan.md by running: python -c \"import shutil; shutil.copyfile('claude/commands/autodev-plan.md', 'autodev/templates/claude-autodev-plan.md')\". Do not edit claude/commands/autodev-plan.md.\n2. In autodev/templates/copilot-autodev-plan.prompt.md, Step 2: the line that starts 'Use the existing template (run' must become exactly this one line: Use the existing template. First run `autodev init --copilot` in the terminal, even if `.autodev/` exists: it keeps SPEC.md, tasks.json and your other settings, and sets `\"escalator\": \"copilot\"` so stuck tasks escalate to the GitHub Copilot CLI. Include:\n3. Same file, Step 5 item 3: add `.github/prompts/autodev-plan.prompt.md` and `.github/skills/autodev-plan/SKILL.md` (if they are new) to the list of files to commit, keeping the existing names.\n4. Same file, Step 5 item 4: append exactly this text at the end of that line (it must stay one line): ` Stuck tasks escalate to the GitHub Copilot CLI. Do not run `autodev run` yourself: the user starts it in a terminal, and nobody edits files while it runs.`\nKeep the frontmatter and every other line unchanged.",
       "verify": "python -m pytest -q tests/test_plan_commands.py tests/test_copilot_prompt.py tests/test_copilot_prompt_name.py",
       "max_local_attempts": 3
     },
     {
       "id": "T004",
-      "title": "autodev/install.py: folders, install_file, install_planning_commands",
+      "title": "autodev/install.py: folders, write_if_changed, install_file",
       "requirements": [
         "REQ-006"
       ],
-      "deps": [
-        "T003"
-      ],
+      "deps": [],
       "files": [
         "autodev/install.py"
       ],
       "context": [
         "tests/test_install.py"
       ],
-      "instructions": "Create autodev/install.py (stdlib only, `from __future__ import annotations`; import os, sys, shutil, Path).\n- TEMPLATES = Path(__file__).resolve().parent / \"templates\"\n- claude_commands_dir() -> Path: if os.environ.get(\"CLAUDE_CONFIG_DIR\"): return Path(it) / \"commands\"; else Path.home() / \".claude\" / \"commands\".\n- vscode_prompt_dirs() -> list[Path]: if os.environ.get(\"AUTODEV_VSCODE_USER\"): return [Path(it) / \"prompts\"]. base by sys.platform (read sys.platform inside the function): \"win32\" -> Path(os.environ.get(\"APPDATA\") or Path.home() / \"AppData\" / \"Roaming\"); \"darwin\" -> Path.home() / \"Library\" / \"Application Support\"; else Path(os.environ.get(\"XDG_CONFIG_HOME\") or Path.home() / \".config\"). Return [base / \"Code\" / \"User\" / \"prompts\"], plus base / \"Code - Insiders\" / \"User\" / \"prompts\" if (base / \"Code - Insiders\" / \"User\").is_dir().\n- install_file(src: Path, dest: Path) -> str: if dest.is_file() and dest.read_bytes() == src.read_bytes(): return \"up to date\" (no write). existed = dest.exists(); dest.parent.mkdir(parents=True, exist_ok=True); dest.write_bytes(src.read_bytes()); return \"updated\" if existed else \"created\".\n- install_planning_commands() -> list[tuple[str, Path]]: pairs = [(TEMPLATES / \"claude-autodev-plan.md\", claude_commands_dir() / \"autodev-plan.md\")] + [(TEMPLATES / \"copilot-autodev-plan.prompt.md\", d / \"autodev-plan.prompt.md\") for d in vscode_prompt_dirs()]; for each, status = install_file(src, dest); print(f\"{status}: {dest}\"); collect (status, dest); return the list.",
+      "instructions": "Create autodev/install.py (stdlib only, `from __future__ import annotations`; import os, sys; from pathlib import Path).\n- TEMPLATES = Path(__file__).resolve().parent / \"templates\"\n- claude_commands_dir() -> Path: if os.environ.get(\"CLAUDE_CONFIG_DIR\"): return Path(it) / \"commands\"; else return Path.home() / \".claude\" / \"commands\".\n- copilot_skills_dir() -> Path: if os.environ.get(\"COPILOT_HOME\"): return Path(it) / \"skills\"; else return Path.home() / \".copilot\" / \"skills\".\n- vscode_prompt_dirs() -> list[Path]: if os.environ.get(\"AUTODEV_VSCODE_USER\"): return [Path(it) / \"prompts\"]. Pick base by sys.platform (read sys.platform inside the function): \"win32\" -> Path(os.environ.get(\"APPDATA\") or Path.home() / \"AppData\" / \"Roaming\"); \"darwin\" -> Path.home() / \"Library\" / \"Application Support\"; else Path(os.environ.get(\"XDG_CONFIG_HOME\") or Path.home() / \".config\"). Return [base / \"Code\" / \"User\" / \"prompts\"], plus base / \"Code - Insiders\" / \"User\" / \"prompts\" when (base / \"Code - Insiders\" / \"User\").is_dir().\n- write_if_changed(data: bytes, dest: Path) -> str: if dest.is_file() and dest.read_bytes() == data: return \"up to date\" (do not write). existed = dest.exists(); dest.parent.mkdir(parents=True, exist_ok=True); dest.write_bytes(data); return \"updated\" if existed else \"created\".\n- install_file(src: Path, dest: Path) -> str: return write_if_changed(src.read_bytes(), dest).\nDo not add other functions in this task.",
       "verify": "python -m pytest -q tests/test_install.py",
       "max_local_attempts": 3
     },
     {
       "id": "T005",
-      "title": "install.check_escalators reports the claude and copilot CLIs",
+      "title": "install.skill_text and install_planning_commands",
       "requirements": [
         "REQ-007"
+      ],
+      "deps": [
+        "T003",
+        "T004"
+      ],
+      "files": [
+        "autodev/install.py"
+      ],
+      "context": [
+        "tests/test_install_commands.py"
+      ],
+      "instructions": "Add to autodev/install.py (keep the existing functions):\n- SKILL_FRONTMATTER = (\"---\\n\" \"name: autodev-plan\\n\" \"description: Turn a product idea or PRD into an autodev plan (SPEC.md, tasks.json, failing tests) that a small local model can execute unattended\\n\" \"disable-model-invocation: true\\n\" \"---\\n\") (split the long string over lines to stay under 100 chars).\n- SKILL_INPUT = \"Input: the text the user typed after `/autodev-plan` (a product idea, or a path to a PRD). If there is none, ask the user what to build.\"\n- skill_text() -> str: text = (TEMPLATES / \"copilot-autodev-plan.prompt.md\").read_text(encoding=\"utf-8-sig\").replace(\"\\r\\n\", \"\\n\"); body = text.split(\"\\n---\\n\", 1)[1]; body = body.replace(\"Input: ${input:idea:Product idea, or path to a PRD}\", SKILL_INPUT); return SKILL_FRONTMATTER + body.\n- install_planning_commands() -> list[tuple[str, Path]]: build a list of (status, dest) in this order: (1) dest = claude_commands_dir() / \"autodev-plan.md\", status = install_file(TEMPLATES / \"claude-autodev-plan.md\", dest); (2) dest = copilot_skills_dir() / \"autodev-plan\" / \"SKILL.md\", status = write_if_changed(skill_text().encode(\"utf-8\"), dest); (3) for d in vscode_prompt_dirs(): dest = d / \"autodev-plan.prompt.md\", status = install_file(TEMPLATES / \"copilot-autodev-plan.prompt.md\", dest). After each one print(f\"{status}: {dest}\"). Return the list.",
+      "verify": "python -m pytest -q tests/test_install_commands.py",
+      "max_local_attempts": 3
+    },
+    {
+      "id": "T006",
+      "title": "install.check_escalators reports the claude and copilot CLIs",
+      "requirements": [
+        "REQ-008"
       ],
       "deps": [
         "T004"
@@ -97,13 +115,14 @@
       "max_local_attempts": 3
     },
     {
-      "id": "T006",
+      "id": "T007",
       "title": "autodev setup installs both commands, checks CLIs, --skip-ollama",
       "requirements": [
-        "REQ-008"
+        "REQ-009"
       ],
       "deps": [
-        "T005"
+        "T005",
+        "T006"
       ],
       "files": [
         "autodev/cli.py"
@@ -116,10 +135,65 @@
       "max_local_attempts": 3
     },
     {
-      "id": "T007",
+      "id": "T008",
+      "title": "init --copilot writes the project Copilot skill",
+      "requirements": [
+        "REQ-010"
+      ],
+      "deps": [
+        "T005"
+      ],
+      "files": [
+        "autodev/cli.py"
+      ],
+      "context": [
+        "tests/test_copilot_skill_init.py"
+      ],
+      "instructions": "Edit cmd_init in autodev/cli.py only.\nInside the existing `if copilot:` block, after the .github/prompts/autodev-plan.prompt.md code, add: skill = root / \".github\" / \"skills\" / \"autodev-plan\" / \"SKILL.md\". If skill.exists(): print(f\"exists, left alone: {skill}\"). Else: `from autodev.install import skill_text` (import inside the function), skill.parent.mkdir(parents=True, exist_ok=True), skill.write_text(skill_text(), encoding=\"utf-8\", newline=\"\\n\"), print(f\"created {skill}\").\nPlain `autodev init` (no --copilot) must not create .github. Change nothing else.",
+      "verify": "python -m pytest -q tests/test_copilot_skill_init.py tests/test_copilot_init.py",
+      "max_local_attempts": 3
+    },
+    {
+      "id": "T009",
+      "title": "Runner saves agent output and logs why an escalation failed",
+      "requirements": [
+        "REQ-011"
+      ],
+      "deps": [],
+      "files": [
+        "autodev/runner.py"
+      ],
+      "context": [
+        "tests/test_runner_escalation_errors.py"
+      ],
+      "instructions": "Edit autodev/runner.py only.\n1. dataclass Outcome: add fields agent_tail: str = \"\" and exit_code: int = 0 (after summary).\n2. In attempt(), right after res = agent.run(...): out = root / STATE_DIR / \"prompts\" / f\"{task.id}.{agent.name}.out.txt\"; out.parent.mkdir(parents=True, exist_ok=True); out.write_text(res.output, encoding=\"utf-8\"). Compute tail = the last non-empty line of res.output, .strip()-ed, cut to [:200] (\"\" if none). Pass agent_tail=tail, exit_code=res.exit_code into every Outcome(...) that attempt() returns.\n3. In work_task, after the escalation attempt, when outcome.passed is False: log(f\"  {escalator.name} exited {outcome.exit_code}: {outcome.agent_tail}\") before reset_to, and block with reason f\"escalation failed: {outcome.kind} {outcome.summary or outcome.agent_tail}\".\n4. _append_escalation_log: add one more tab-separated column at the end of the line: outcome.agent_tail (so the line ends with \\t{outcome.agent_tail}\\n).",
+      "verify": "python -m pytest -q tests/test_runner_escalation_errors.py tests/test_runner.py",
+      "max_local_attempts": 3
+    },
+    {
+      "id": "T010",
+      "title": "Stop escalating for the rest of the run after the escalator fails to run",
+      "requirements": [
+        "REQ-012"
+      ],
+      "deps": [
+        "T009"
+      ],
+      "files": [
+        "autodev/runner.py"
+      ],
+      "context": [
+        "tests/test_runner_escalator_down.py"
+      ],
+      "instructions": "Edit autodev/runner.py only.\n1. dataclass RunOptions: add escalation_disabled: str = \"\".\n2. In work_task, the check before escalating becomes: if escalator is None or opts.escalation_disabled or state.escalations >= opts.max_escalations. Set why = \"escalation disabled\" if escalator is None, else f\"escalation disabled: {opts.escalation_disabled}\" if opts.escalation_disabled, else \"escalation cap reached\". The block reason stays f\"local attempts failed; {why}\".\n3. After a failed escalation (outcome not passed), if outcome.kind == \"agent-error\": opts.escalation_disabled = f\"{escalator.name} failed to run\" and log(f\"  no more escalations this run: {escalator.name} failed to run; see .autodev/state/prompts/{task.id}.{escalator.name}.out.txt\"). Do this before blocking the task. Other kinds (failed, no-diff, timeout) do not set it.",
+      "verify": "python -m pytest -q tests/test_runner_escalator_down.py tests/test_runner.py",
+      "max_local_attempts": 3
+    },
+    {
+      "id": "T011",
       "title": "Document setup for both chats and the Copilot credit cap",
       "requirements": [
-        "REQ-009"
+        "REQ-013"
       ],
       "deps": [],
       "files": [
@@ -129,37 +203,41 @@
       "context": [
         "tests/test_setup_docs.py"
       ],
-      "instructions": "README.md:\n- In '### Manual setup', replace step 5 ('Install the planning command: copy `claude/commands/autodev-plan.md` ...') with a step saying `autodev setup` also installs `/autodev-plan` for Claude Code (`~/.claude/commands/autodev-plan.md`) and VS Code Copilot Chat (the VS Code user `prompts` folder), updates them when autodev changes, and reports whether the `claude` and `copilot` CLIs are found; `autodev setup --skip-ollama` does only that part.\n- Add a config table row after the `copilot_model` row: | `copilot_max_credits` | 0 | per-call cap passed to `copilot --max-ai-credits`; 0 means no cap |\n- In '## GitHub Copilot mode': say the Copilot CLI installs with `winget install GitHub.Copilot` (or `npm install -g @github/copilot`) and that `copilot_max_credits` caps each call; change the sentence 'Copilot reports no dollar cost; `max_escalations` is the only cap.' to 'Copilot reports no dollar cost; `max_escalations` caps the number of calls and `copilot_max_credits` caps each one.' Keep every existing sentence that mentions `autodev init --copilot`, `\"escalator\": \"copilot\"`, `autodev run --escalator copilot` and `AUTODEV_COPILOT`.\nsetup-agent-instructions.md:\n- After the Claude Desktop step add a step: check `copilot --version`; if missing run `winget install GitHub.Copilot` (or `npm install -g @github/copilot`), then `copilot login`.\n- Replace step 8 (manual download/copy of the planning command) with: `autodev setup` installs `/autodev-plan` for Claude Code and Copilot Chat; verify `$env:USERPROFILE\\.claude\\commands\\autodev-plan.md` and `$env:APPDATA\\Code\\User\\prompts\\autodev-plan.prompt.md` exist. Remove every raw.githubusercontent.com URL. Add `copilot --version` to the final verification step.",
+      "instructions": "README.md:\n- In '### Manual setup', replace step 5 ('Install the planning command: copy `claude/commands/autodev-plan.md` ...') with a step saying `autodev setup` also installs `/autodev-plan` for Claude Code (`~/.claude/commands/autodev-plan.md`) and VS Code Copilot Chat (the VS Code user `prompts` folder), updates them when autodev changes, and a Copilot skill in `~/.copilot/skills/autodev-plan/SKILL.md` (used by the Copilot CLI and by VS Code's Copilot harness, which ignores prompt files), reports whether the `claude` and `copilot` CLIs are found; `autodev setup --skip-ollama` does only that part.\n- Add a config table row after the `copilot_model` row: | `copilot_max_credits` | 0 | per-call cap passed to `copilot --max-ai-credits`; 0 means no cap |\n- In '## GitHub Copilot mode': say the Copilot CLI installs with `winget install GitHub.Copilot` (or `npm install -g @github/copilot`) and that `copilot_max_credits` caps each call; change the sentence 'Copilot reports no dollar cost; `max_escalations` is the only cap.' to 'Copilot reports no dollar cost; `max_escalations` caps the number of calls and `copilot_max_credits` caps each one.' Also say that when an escalation fails, its reason is shown in PROGRESS.md and the full output is saved in `.autodev/state/prompts/<task>.copilot.out.txt`, and that a Copilot CLI that fails to run (not logged in, unknown model) is not called again in that run. Keep every existing sentence that mentions `autodev init --copilot`, `\"escalator\": \"copilot\"`, `autodev run --escalator copilot` and `AUTODEV_COPILOT`.\nsetup-agent-instructions.md:\n- After the Claude Desktop step add a step: check `copilot --version`; if missing run `winget install GitHub.Copilot` (or `npm install -g @github/copilot`), then `copilot login`.\n- Replace step 8 (manual download/copy of the planning command) with: `autodev setup` installs `/autodev-plan` for Claude Code and Copilot Chat; verify `$env:USERPROFILE\\.claude\\commands\\autodev-plan.md` and `$env:APPDATA\\Code\\User\\prompts\\autodev-plan.prompt.md` exist. Remove every raw.githubusercontent.com URL. Add `copilot --version` to the final verification step.",
       "verify": "python -m pytest -q tests/test_setup_docs.py tests/test_copilot_docs.py",
       "max_local_attempts": 3
     },
     {
-      "id": "T008",
+      "id": "T012",
       "title": "E2E: setup for both chats, Copilot-planned project escalates to Copilot",
       "requirements": [
         "REQ-002",
         "REQ-003",
         "REQ-005",
-        "REQ-006",
         "REQ-007",
-        "REQ-008"
+        "REQ-009",
+        "REQ-010",
+        "REQ-011",
+        "REQ-012"
       ],
       "deps": [
         "T002",
-        "T003",
-        "T006"
+        "T007",
+        "T008",
+        "T010"
       ],
       "files": [
         "autodev/install.py",
         "autodev/cli.py",
-        "autodev/agents.py"
+        "autodev/agents.py",
+        "autodev/runner.py"
       ],
       "context": [
         "tests/test_setup_e2e.py",
-        "tests/test_copilot_e2e.py"
+        "tests/test_copilot_failure_e2e.py"
       ],
-      "instructions": "Make the end-to-end smoke tests pass; normally the earlier tasks already did, so only fix what the failing assertion names.\ntests/test_setup_e2e.py runs `autodev setup --skip-ollama` twice through autodev.cli.main (expects `created: <path>` then `up to date: <path>` for both installed files, plus `found claude: ...` and `found copilot: ...`), then `autodev init` and `autodev init --copilot` in a new folder, then checks cli.make_escalator(cli.load_config(project)) is a CopilotAgent whose build_cmd includes --silent and --no-ask-user.\ntests/test_copilot_e2e.py runs `autodev run` with a fake copilot and expects the task done.\nDo not edit the tests or the templates.",
-      "verify": "python -m pytest -q tests/test_setup_e2e.py tests/test_copilot_e2e.py",
+      "instructions": "Make the end-to-end smoke tests pass; normally the earlier tasks already did, so only fix what the failing assertion names.\ntests/test_setup_e2e.py runs `autodev setup --skip-ollama` twice through autodev.cli.main (expects `created: <path>` then `up to date: <path>` for the Claude command, the Copilot skill and the VS Code prompt, plus `found claude: ...` and `found copilot: ...`), then `autodev init` and `autodev init --copilot` in a new folder (expects escalator copilot and .github/skills/autodev-plan/SKILL.md), then checks the CopilotAgent command has --silent and --no-ask-user.\ntests/test_copilot_failure_e2e.py runs `autodev run` with a fake copilot that prints 'Execution failed: You are not logged in.' and exits 1: PROGRESS.md must show 'copilot exited 1: ...', copilot is called once, T2 is blocked with 'escalation disabled: copilot failed to run'.\ntests/test_copilot_e2e.py: a working fake copilot fixes the task.\nDo not edit the tests or the templates.",
+      "verify": "python -m pytest -q tests/test_setup_e2e.py tests/test_copilot_failure_e2e.py tests/test_copilot_e2e.py",
       "max_local_attempts": 3
     }
   ]

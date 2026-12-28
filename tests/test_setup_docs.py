@@ -20,7 +20,13 @@ def section(text: str, heading: str) -> str:
 
 def test_readme_manual_setup_covers_both_chats() -> None:
     body = section(README.read_text(encoding="utf-8"), "### Manual setup")
-    for needle in ("autodev setup --skip-ollama", "Claude Code", "Copilot Chat", "/autodev-plan"):
+    for needle in (
+        "autodev setup --skip-ollama",
+        "Claude Code",
+        "Copilot Chat",
+        "/autodev-plan",
+        "~/.copilot/skills",
+    ):
         assert needle in body, f"the '### Manual setup' section must mention {needle!r}"
     assert "copy `claude/commands/autodev-plan.md`" not in body, (
         "remove the manual 'copy `claude/commands/autodev-plan.md`' step; autodev setup does it"
@@ -33,7 +39,11 @@ def test_readme_config_and_copilot_section() -> None:
         "config table needs a row starting '| `copilot_max_credits` |'"
     )
     body = section(text, "## GitHub Copilot mode")
-    for needle in ("copilot_max_credits", "winget install GitHub.Copilot"):
+    for needle in (
+        "copilot_max_credits",
+        "winget install GitHub.Copilot",
+        ".autodev/state/prompts/<task>.copilot.out.txt",
+    ):
         assert needle in body, f"the '## GitHub Copilot mode' section must mention {needle!r}"
 
 
