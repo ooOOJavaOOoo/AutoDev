@@ -1,0 +1,59 @@
+"""Install files and manage folders for autodev."""
+
+from __future__ import annotations
+
+import os
+import sys
+from pathlib import Path
+
+
+TEMPLATES = Path(__file__).resolve().parent / "templates"
+
+
+def claude_commands_dir() -> Path:
+    """Get the Claude commands directory."""
+    if os.environ.get("CLAUDE_CONFIG_DIR"):
+        return Path(os.environ["CLAUDE_CONFIG_DIR"]) / "commands"
+    return Path.home() / ".claude" / "commands"
+
+
+def copilot_skills_dir() -> Path:
+    """Get the Copilot skills directory."""
+    if os.environ.get("COPILOT_HOME"):
+        return Path(os.environ["COPILOT_HOME"]) / "skills"
+    return Path.home() / ".copilot" / "skills"
+
+
+def vscode_prompt_dirs() -> list[Path]:
+    """Get the VS Code prompts directories."""
+    if os.environ.get("AUTODEV_VSCODE_USER"):
+        return [Path(os.environ["AUTODEV_VSCODE_USER"]) / "prompts"]
+
+    base: Path
+    platform = sys.platform
+    if platform == "win32":
+        base = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming")
+    elif platform == "darwin":
+        base = Path.home() / "Library" / "Application Support"
+    else:
+        base = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+
+    dirs = [base / "Code" / "User" / "prompts"]
+    if (base / "Code - Insiders" / "User").is_dir():
+        dirs.append(base / "Code - Insiders" / "User" / "prompts")
+    return dirs
+
+
+def write_if_changed(data: bytes, dest: Path) -> str:
+    """Write data to destination if changed."""
+    if dest.is_file() and dest.read_bytes() == data:
+        return "up to date"
+    existed = dest.exists()
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_bytes(data)
+    return "updated" if existed else "created"
+
+
+def install_file(src: Path, dest: Path) -> str:
+    """Install a file from source to destination."""
+    return write_if_changed(src.read_bytes(), dest)
