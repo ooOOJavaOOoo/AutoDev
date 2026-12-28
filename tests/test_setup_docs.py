@@ -26,6 +26,8 @@ def test_readme_manual_setup_covers_both_chats() -> None:
         "Copilot Chat",
         "/autodev-plan",
         "~/.copilot/skills",
+        "autodev doctor",
+        "100-115 tokens/s",
     ):
         assert needle in body, f"the '### Manual setup' section must mention {needle!r}"
     assert "copy `claude/commands/autodev-plan.md`" not in body, (
@@ -54,6 +56,7 @@ def test_setup_agent_installs_copilot_cli() -> None:
         "winget install GitHub.Copilot",
         "npm install -g @github/copilot",
         "copilot login",
+        "autodev doctor",
     ):
         assert needle in text, f"setup-agent-instructions.md must mention {needle!r}"
 

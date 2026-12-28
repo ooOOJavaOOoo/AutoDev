@@ -1,5 +1,5 @@
 {
-  "project": "autodev Copilot parity: plan in Copilot Chat, escalate to the Copilot CLI, setup installs both, visible escalation failures",
+  "project": "autodev: Copilot parity, visible escalation failures, measured local-model check",
   "final_verify": "python -m pytest -q",
   "tasks": [
     {
@@ -190,6 +190,63 @@
       "max_local_attempts": 3
     },
     {
+      "id": "T013",
+      "title": "ollama_setup.check_model measures tokens/s, GPU share and context",
+      "requirements": [
+        "REQ-014"
+      ],
+      "deps": [],
+      "files": [
+        "autodev/ollama_setup.py"
+      ],
+      "context": [
+        "tests/test_model_check.py"
+      ],
+      "instructions": "Add to autodev/ollama_setup.py (stdlib only; json and urllib.request are already imported; keep everything else):\n- constants OLLAMA_URL = \"http://127.0.0.1:11434\", EXPECTED_CONTEXT = 49152, SLOW_TOKENS_PER_SEC = 60.\n- _api(base_url: str, path: str, body: dict | None = None) -> dict: data = json.dumps(body).encode() if body is not None else None; req = urllib.request.Request(base_url + path, data=data, headers={\"Content-Type\": \"application/json\"}); with urllib.request.urlopen(req, timeout=600) as r: return json.loads(r.read()).\n- check_model(base_url: str = OLLAMA_URL, model: str = MODEL_NAME) -> dict: body = {\"model\": model, \"prompt\": \"Write a Python function that checks whether a string is a palindrome.\", \"stream\": False, \"think\": False, \"options\": {\"num_predict\": 128}}. Call _api(base_url, \"/api/generate\", body) twice (warm-up, then measured); tok_s = r[\"eval_count\"] / (r[\"eval_duration\"] / 1e9) from the second. Then ps = _api(base_url, \"/api/ps\"). Find the entry m in ps[\"models\"] where m.get(\"name\") or m.get(\"model\") is in (model, model + \":latest\"); if none: raise SetupError(f\"{model} is not loaded after a test run; check `ollama ps`\"). gpu_share = m[\"size_vram\"] / m[\"size\"] if m[\"size\"] else 1.0. others = [x[\"name\"] for x in ps[\"models\"] if x is not m]. Return {\"tok_s\": tok_s, \"gpu_share\": gpu_share, \"context\": m[\"context_length\"], \"others\": others}.\nCall _api through the module global (just `_api(...)`) so the test's monkeypatch works.",
+      "verify": "python -m pytest -q tests/test_model_check.py -k \"constants or check_model\"",
+      "max_local_attempts": 3
+    },
+    {
+      "id": "T014",
+      "title": "ollama_setup.report_model and gpu_info",
+      "requirements": [
+        "REQ-015"
+      ],
+      "deps": [
+        "T013"
+      ],
+      "files": [
+        "autodev/ollama_setup.py"
+      ],
+      "context": [
+        "tests/test_model_check.py"
+      ],
+      "instructions": "Add to autodev/ollama_setup.py (keep everything else):\n- report_model(result: dict) -> list[str]: pct = round(result[\"gpu_share\"] * 100); lines = [f\"{MODEL_NAME}: {result['tok_s']:.0f} tokens/s, {pct}% on GPU, context {result['context']}\"]. Then append, in this order, only when it applies:\n  if pct < 100: f\"warning: {100 - pct}% of the model is on the CPU, which makes it several times slower. Close other programs that use the GPU (games, video, browsers with hardware acceleration, other models), then run `autodev doctor` again.\"\n  if result[\"context\"] != EXPECTED_CONTEXT: f\"warning: context is {result['context']}, expected 49152; run `autodev setup` to rebuild {MODEL_NAME}.\"\n  if result[\"others\"]: f\"warning: other models are loaded at the same time ({', '.join(result['others'])}) and share GPU memory; unload them with `ollama stop <name>`.\"\n  if pct == 100 and result[\"tok_s\"] < SLOW_TOKENS_PER_SEC: \"note: below 60 tokens/s with the model fully on the GPU, the GPU itself is the limit (memory bandwidth); a 12 GB RTX 3080 runs this model at about 100-115 tokens/s.\"\n  Return lines.\n- gpu_info() -> str: try: r = subprocess.run([\"nvidia-smi\", \"--query-gpu=name,memory.total,memory.used\", \"--format=csv,noheader\"], capture_output=True, text=True, check=False) except OSError: return the missing text. If r.returncode != 0 or no output: return the missing text. name, total, used = [p.strip() for p in r.stdout.splitlines()[0].split(\",\")]; return f\"GPU: {name}, {total} total, {used} in use\". Missing text: \"GPU: nvidia-smi not found; without an NVIDIA GPU Ollama runs on the CPU and is much slower\".\nSplit long strings over several lines to stay under 100 characters.",
+      "verify": "python -m pytest -q tests/test_model_check.py",
+      "max_local_attempts": 3
+    },
+    {
+      "id": "T015",
+      "title": "Setup ends with the model check; new `autodev doctor` command",
+      "requirements": [
+        "REQ-016"
+      ],
+      "deps": [
+        "T014",
+        "T007"
+      ],
+      "files": [
+        "autodev/ollama_setup.py",
+        "autodev/cli.py"
+      ],
+      "context": [
+        "tests/test_doctor.py"
+      ],
+      "instructions": "1. autodev/ollama_setup.py, setup_ollama(): right after configure_opencode(...) add: print(gpu_info()); try: result = check_model() except (OSError, SetupError) as exc: print(f\"warning: could not measure the model speed: {exc}; run `autodev doctor` later\") else: for line in report_model(result): print(line). Keep the final 'Ollama is ready' prints.\n2. autodev/cli.py: add def cmd_doctor(_: Path, __: argparse.Namespace) -> int: `from autodev import install, ollama_setup` inside the function; print(ollama_setup.gpu_info()); code = 0; try: result = ollama_setup.check_model() except (OSError, ollama_setup.SetupError) as exc: print(f\"autodev: model check failed: {exc}\"); code = 1 else: for line in ollama_setup.report_model(result): print(line). Then install.check_escalators(); return code.\n3. In main(): sub.add_parser(\"doctor\", help=\"check the GPU, local model speed and escalator CLIs\"); add \"doctor\": cmd_doctor to handlers; and add \"doctor\" to the set {\"init\", \"setup\"} of commands that do not need .autodev/tasks.json.",
+      "verify": "python -m pytest -q tests/test_doctor.py tests/test_setup_cli.py",
+      "max_local_attempts": 3
+    },
+    {
       "id": "T011",
       "title": "Document setup for both chats and the Copilot credit cap",
       "requirements": [
@@ -203,7 +260,7 @@
       "context": [
         "tests/test_setup_docs.py"
       ],
-      "instructions": "README.md:\n- In '### Manual setup', replace step 5 ('Install the planning command: copy `claude/commands/autodev-plan.md` ...') with a step saying `autodev setup` also installs `/autodev-plan` for Claude Code (`~/.claude/commands/autodev-plan.md`) and VS Code Copilot Chat (the VS Code user `prompts` folder), updates them when autodev changes, and a Copilot skill in `~/.copilot/skills/autodev-plan/SKILL.md` (used by the Copilot CLI and by VS Code's Copilot harness, which ignores prompt files), reports whether the `claude` and `copilot` CLIs are found; `autodev setup --skip-ollama` does only that part.\n- Add a config table row after the `copilot_model` row: | `copilot_max_credits` | 0 | per-call cap passed to `copilot --max-ai-credits`; 0 means no cap |\n- In '## GitHub Copilot mode': say the Copilot CLI installs with `winget install GitHub.Copilot` (or `npm install -g @github/copilot`) and that `copilot_max_credits` caps each call; change the sentence 'Copilot reports no dollar cost; `max_escalations` is the only cap.' to 'Copilot reports no dollar cost; `max_escalations` caps the number of calls and `copilot_max_credits` caps each one.' Also say that when an escalation fails, its reason is shown in PROGRESS.md and the full output is saved in `.autodev/state/prompts/<task>.copilot.out.txt`, and that a Copilot CLI that fails to run (not logged in, unknown model) is not called again in that run. Keep every existing sentence that mentions `autodev init --copilot`, `\"escalator\": \"copilot\"`, `autodev run --escalator copilot` and `AUTODEV_COPILOT`.\nsetup-agent-instructions.md:\n- After the Claude Desktop step add a step: check `copilot --version`; if missing run `winget install GitHub.Copilot` (or `npm install -g @github/copilot`), then `copilot login`.\n- Replace step 8 (manual download/copy of the planning command) with: `autodev setup` installs `/autodev-plan` for Claude Code and Copilot Chat; verify `$env:USERPROFILE\\.claude\\commands\\autodev-plan.md` and `$env:APPDATA\\Code\\User\\prompts\\autodev-plan.prompt.md` exist. Remove every raw.githubusercontent.com URL. Add `copilot --version` to the final verification step.",
+      "instructions": "README.md:\n- In '### Manual setup', replace step 5 ('Install the planning command: copy `claude/commands/autodev-plan.md` ...') with a step saying `autodev setup` also installs `/autodev-plan` for Claude Code (`~/.claude/commands/autodev-plan.md`) and VS Code Copilot Chat (the VS Code user `prompts` folder), updates them when autodev changes, and a Copilot skill in `~/.copilot/skills/autodev-plan/SKILL.md` (used by the Copilot CLI and by VS Code's Copilot harness, which ignores prompt files), reports whether the `claude` and `copilot` CLIs are found; `autodev setup --skip-ollama` does only that part.\n- Add a config table row after the `copilot_model` row: | `copilot_max_credits` | 0 | per-call cap passed to `copilot --max-ai-credits`; 0 means no cap |\n- In '## GitHub Copilot mode': say the Copilot CLI installs with `winget install GitHub.Copilot` (or `npm install -g @github/copilot`) and that `copilot_max_credits` caps each call; change the sentence 'Copilot reports no dollar cost; `max_escalations` is the only cap.' to 'Copilot reports no dollar cost; `max_escalations` caps the number of calls and `copilot_max_credits` caps each one.' Also say that when an escalation fails, its reason is shown in PROGRESS.md and the full output is saved in `.autodev/state/prompts/<task>.copilot.out.txt`, and that a Copilot CLI that fails to run (not logged in, unknown model) is not called again in that run. Keep every existing sentence that mentions `autodev init --copilot`, `\"escalator\": \"copilot\"`, `autodev run --escalator copilot` and `AUTODEV_COPILOT`.\nsetup-agent-instructions.md:\n- After the Claude Desktop step add a step: check `copilot --version`; if missing run `winget install GitHub.Copilot` (or `npm install -g @github/copilot`), then `copilot login`.\n- Replace step 8 (manual download/copy of the planning command) with: `autodev setup` installs `/autodev-plan` for Claude Code and Copilot Chat; verify `$env:USERPROFILE\\.claude\\commands\\autodev-plan.md` and `$env:APPDATA\\Code\\User\\prompts\\autodev-plan.prompt.md` exist. Remove every raw.githubusercontent.com URL. Add `copilot --version` to the final verification step.\nREADME '### Manual setup': also add a step for `autodev doctor`: it prints the GPU, the local model's measured tokens/s, how much of it is on the GPU, its context, other loaded models and the escalator CLIs, with a warning for each problem; about 100-115 tokens/s is expected on a 12 GB RTX 3080. setup-agent-instructions.md: add `autodev doctor` to the final verification step.",
       "verify": "python -m pytest -q tests/test_setup_docs.py tests/test_copilot_docs.py",
       "max_local_attempts": 3
     },
@@ -218,18 +275,21 @@
         "REQ-009",
         "REQ-010",
         "REQ-011",
-        "REQ-012"
+        "REQ-012",
+        "REQ-016"
       ],
       "deps": [
         "T002",
         "T007",
         "T008",
-        "T010"
+        "T010",
+        "T015"
       ],
       "files": [
-        "autodev/install.py",
-        "autodev/cli.py",
         "autodev/agents.py",
+        "autodev/cli.py",
+        "autodev/install.py",
+        "autodev/ollama_setup.py",
         "autodev/runner.py"
       ],
       "context": [
@@ -237,7 +297,7 @@
         "tests/test_copilot_failure_e2e.py"
       ],
       "instructions": "Make the end-to-end smoke tests pass; normally the earlier tasks already did, so only fix what the failing assertion names.\ntests/test_setup_e2e.py runs `autodev setup --skip-ollama` twice through autodev.cli.main (expects `created: <path>` then `up to date: <path>` for the Claude command, the Copilot skill and the VS Code prompt, plus `found claude: ...` and `found copilot: ...`), then `autodev init` and `autodev init --copilot` in a new folder (expects escalator copilot and .github/skills/autodev-plan/SKILL.md), then checks the CopilotAgent command has --silent and --no-ask-user.\ntests/test_copilot_failure_e2e.py runs `autodev run` with a fake copilot that prints 'Execution failed: You are not logged in.' and exits 1: PROGRESS.md must show 'copilot exited 1: ...', copilot is called once, T2 is blocked with 'escalation disabled: copilot failed to run'.\ntests/test_copilot_e2e.py: a working fake copilot fixes the task.\nDo not edit the tests or the templates.",
-      "verify": "python -m pytest -q tests/test_setup_e2e.py tests/test_copilot_failure_e2e.py tests/test_copilot_e2e.py",
+      "verify": "python -m pytest -q tests/test_setup_e2e.py tests/test_copilot_failure_e2e.py tests/test_copilot_e2e.py tests/test_doctor.py",
       "max_local_attempts": 3
     }
   ]
