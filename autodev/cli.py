@@ -104,6 +104,14 @@ def cmd_init(root: Path, args: argparse.Namespace) -> int:
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(TEMPLATES / "copilot-autodev-plan.prompt.md", target)
             print(f"created {target}")
+        skill = root / ".github" / "skills" / "autodev-plan" / "SKILL.md"
+        if skill.exists():
+            print(f"exists, left alone: {skill}")
+        else:
+            from autodev.install import skill_text
+            skill.parent.mkdir(parents=True, exist_ok=True)
+            skill.write_text(skill_text(), encoding="utf-8", newline="\n")
+            print(f"created {skill}")
     where = "VS Code Copilot Chat" if copilot else "Claude Code"
     print(f"Next: in {where} run /autodev-plan to fill SPEC.md, tasks.json and the tests.")
     return 0
