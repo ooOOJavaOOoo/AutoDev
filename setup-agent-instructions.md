@@ -45,9 +45,10 @@ Your task: Install and configure autodev on this Windows machine, handling all m
      - After install, start Ollama: `ollama serve` (in background) or restart the Ollama service
    - Verify: `ollama list` should show available models
 
-6. **Install autodev from PyPI.**
-   - Run: `pip install autodev`
-   - Verify: `autodev --version`
+6. **Install autodev from GitHub (it is not on PyPI).**
+   - Check Git: `git --version`; if it is missing, run `winget install Git.Git` and open a new terminal.
+   - Run: `pip install --upgrade "git+https://github.com/ooOOJavaOOoo/AutoDev.git"`
+   - Verify: `autodev --help` (should list the commands, including `setup` and `doctor`)
 
 7. **Run autodev setup.**
    - Run: `autodev setup`

@@ -30,13 +30,21 @@ Copy the contents of [setup-agent-instructions.md](setup-agent-instructions.md) 
 ### Manual setup
 If you prefer to set up manually:
 
-1. Install autodev: `pip install autodev` (or `pip install -e C:\source\autodev` from a checkout).
+1. Install autodev from GitHub (it is not on PyPI; this needs Git): `pip install --upgrade "git+https://github.com/ooOOJavaOOoo/AutoDev.git"`. From a checkout, use `pip install -e C:\source\autodev` instead.
 2. Run `autodev setup`. This installs Ollama if needed, saves the recommended user-level Ollama settings, pulls `qwen3.5:9b`, and creates the `qwen3.5:9b-fast` model with a 49,152-token context. It also configures the OpenCode `ollama/agent` model and installs the bundled autodev agent file without replacing an existing one.
    The model download needs several gigabytes of disk space. On the documented 12 GB GPU setup, `ollama ps` should show the model fully on GPU with a context of `49152`. If Ollama was already running during setup, restart it to apply the updated environment.
 3. **`opencode` on PATH.** `~/.local/bin/opencode.cmd` wraps the CLI bundled with OpenCode Desktop (`%LOCALAPPDATA%\Programs\ai.opencode.desktop\resources\opencode-cli.exe`). autodev calls that exe directly. You can override it with `AUTODEV_OPENCODE`.
 4. **Claude CLI.** autodev uses `claude` from PATH, or the newest one bundled with Claude Desktop. You can override it with `AUTODEV_CLAUDE`.
 5. **Install the planning command for both chats:** run `autodev setup`, which installs `/autodev-plan` for Claude Code (`~/.claude/commands/autodev-plan.md`) and VS Code Copilot Chat (the VS Code user `prompts` folder), updates them when autodev changes, and a Copilot skill in `~/.copilot/skills/autodev-plan/SKILL.md` (used by the Copilot CLI and by VS Code's Copilot harness, which ignores prompt files). Run `autodev setup --skip-ollama` to do only that part.
 6. **Check with `autodev doctor`:** it prints the GPU, the local model's measured tokens/s, how much of it is on the GPU, its context, other loaded models and the escalator CLIs, with a warning for each problem; about 100-115 tokens/s is expected on a 12 GB RTX 3080.
+
+### Updating
+```powershell
+pip install --upgrade "git+https://github.com/ooOOJavaOOoo/AutoDev.git"   # or, in a checkout: git pull; pip install -e .
+autodev setup                    # refreshes /autodev-plan for Claude and Copilot, rebuilds the model, checks speed
+autodev doctor                   # any time: GPU, model speed, escalator CLIs
+```
+In projects that use Copilot, run `autodev init --copilot` again to add the project skill (`.github/skills/autodev-plan/SKILL.md`), then commit it.
 
 ## Using it on a project
 ```powershell
