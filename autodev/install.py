@@ -6,6 +6,8 @@ import os
 import sys
 from pathlib import Path
 
+from autodev import agents
+
 
 SKILL_FRONTMATTER: str = (
     "---\n"
@@ -103,3 +105,32 @@ def write_if_changed(data: bytes, dest: Path) -> str:
 def install_file(src: Path, dest: Path) -> str:
     """Install a file from source to destination."""
     return write_if_changed(src.read_bytes(), dest)
+
+
+def check_escalators() -> dict[str, str | None]:
+    """Check for available CLI escalators (Claude and Copilot)."""
+    result = {}
+
+    # Check Claude
+    try:
+        path = agents.find_claude()
+        print(f"found claude: {path}")
+        result["claude"] = path
+    except FileNotFoundError:
+        print("missing claude: install Claude Code (https://claude.ai/download) or set AUTODEV_CLAUDE")
+        result["claude"] = None
+
+    # Check Copilot
+    try:
+        path = agents.find_copilot()
+        print(f"found copilot: {path}")
+        result["copilot"] = path
+    except FileNotFoundError:
+        print("missing copilot: install it with 'winget install GitHub.Copilot' or 'npm install -g @github/copilot', run 'copilot login', or set AUTODEV_COPILOT")
+        result["copilot"] = None
+
+    # If both are missing, print the final message
+    if result["claude"] is None and result["copilot"] is None:
+        print("no escalator found; autodev run --no-escalate still works")
+
+    return result
