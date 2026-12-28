@@ -109,16 +109,6 @@ def report_model(result: dict) -> list[str]:
     return lines
 
 
-def gpu_info() -> str:
-    if found := shutil.which("ollama"):
-        return found
-    candidates = [
-        Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Ollama" / "ollama.exe",
-        Path(os.environ.get("ProgramFiles", "C:\\Program Files")) / "Ollama" / "ollama.exe",
-    ]
-    return next((str(path) for path in candidates if path.is_file()), None)
-
-
 def _set_user_environment() -> None:
     import winreg
 

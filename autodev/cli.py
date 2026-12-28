@@ -276,7 +276,7 @@ def main(argv: list[str] | None = None) -> int:
     rt = sub.add_parser("reset-task", help="set a task (or 'blocked') back to todo")
     rt.add_argument("task")
     rt.add_argument("--escalations", action="store_true", help="also zero the escalation count")
-    d = sub.add_parser("doctor", help="check the GPU, local model speed and escalator CLIs")
+    sub.add_parser("doctor", help="check the GPU, local model speed and escalator CLIs")
     args = p.parse_args(argv)
 
     root = Path(args.project).resolve()
