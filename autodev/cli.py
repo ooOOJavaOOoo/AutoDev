@@ -20,6 +20,7 @@ DEFAULT_CONFIG = {
     "local_agent": "autodev",
     "escalator": "claude",
     "copilot_model": "",
+    "copilot_max_credits": 0,
     "claude_model": "sonnet",
     "claude_budget_usd": 1.0,
     "max_escalations": 5,
@@ -50,7 +51,7 @@ def make_escalator(cfg: dict, name: str | None = None):
             shell_allow=cfg["shell_allow"],
         )
     if value == "copilot":
-        return CopilotAgent(model=cfg["copilot_model"], shell_allow=cfg["shell_allow"])
+        return CopilotAgent(model=cfg["copilot_model"], shell_allow=cfg["shell_allow"], max_credits=float(cfg["copilot_max_credits"]))
     raise ValueError(f"unknown escalator '{value}'; use 'claude' or 'copilot'")
 
 
