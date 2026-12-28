@@ -27,13 +27,17 @@ Your task: Install and configure autodev on this Windows machine, handling all m
    - If not found, download from https://claude.ai/download and install it.
    - Verify after: `claude --version`
 
-3. **Check and install OpenCode Desktop (if needed).**
+3. **Check and install GitHub Copilot CLI (if needed).**
+   - Run: `copilot --version`
+   - If missing, run `winget install GitHub.Copilot` or `npm install -g @github/copilot`, then `copilot login`.
+
+4. **Check and install OpenCode Desktop (if needed).**
    - Run: `opencode --version`
    - If not found, download from https://www.opencode.dev and install it.
    - During/after install, ensure the OpenCode CLI is accessible from PowerShell.
    - Verify after: `opencode --version`
 
-4. **Install Ollama (if not already running).**
+5. **Install Ollama (if not already running).**
    - Run: `ollama --version`
    - If not found:
      - Download from https://ollama.ai/download/windows
@@ -41,11 +45,11 @@ Your task: Install and configure autodev on this Windows machine, handling all m
      - After install, start Ollama: `ollama serve` (in background) or restart the Ollama service
    - Verify: `ollama list` should show available models
 
-5. **Install autodev from PyPI.**
+6. **Install autodev from PyPI.**
    - Run: `pip install autodev`
    - Verify: `autodev --version`
 
-6. **Run autodev setup.**
+7. **Run autodev setup.**
    - Run: `autodev setup`
    - This will:
      - Check Ollama is running (or start it)
@@ -56,32 +60,24 @@ Your task: Install and configure autodev on this Windows machine, handling all m
    - Wait for it to complete and watch for errors.
    - If Ollama was restarted during setup, you may need to run `autodev setup` again.
 
-7. **Verify opencode.cmd is on PATH.**
+8. **Verify opencode.cmd is on PATH.**
    - Run: `where opencode.cmd` (should return a path)
    - If not found, autodev will look for it at:  
      `%LOCALAPPDATA%\Programs\ai.opencode.desktop\resources\opencode-cli.exe`
    - You can optionally create a wrapper or set `AUTODEV_OPENCODE` to override.
 
-8. **Install the planning command.**
-   - Create the directory: 
-     ```powershell
-     $cmddir = "$env:USERPROFILE\.claude\commands"
-     New-Item -ItemType Directory -Force -Path $cmddir
-     ```
-   - If you installed autodev from pip, download the planning command:
-     - URL: https://raw.githubusercontent.com/anthropics/autodev/main/claude/commands/autodev-plan.md
-     - Save to: `$env:USERPROFILE\.claude\commands\autodev-plan.md`
-   - If you have a local checkout of autodev, copy it:
-     - From: `<autodev-repo>\claude\commands\autodev-plan.md`
-     - To: `$env:USERPROFILE\.claude\commands\autodev-plan.md`
+9. **Install the planning command.**
+   - Run: `autodev setup`, which installs `/autodev-plan` for Claude Code and Copilot Chat; verify `$env:USERPROFILE\.claude\commands\autodev-plan.md` and `$env:APPDATA\Code\User\prompts\autodev-plan.prompt.md` exist.
 
-9. **Verify the full installation.**
+10. **Verify the full installation.**
    - Run: `autodev --help` (should show CLI commands)
    - Run: `ollama ps` (should show no models loaded, or qwen3.5 loaded)
    - Run: `claude --version` (should work)
+   - Run: `copilot --version` (should work)
    - Run: `opencode --version` (should work)
+   - Run: `autodev doctor`
 
-10. **Report results.**
+11. **Report results.**
     - If everything succeeds, reply with:  
       ```
       DONE: autodev is fully installed and ready to use.
