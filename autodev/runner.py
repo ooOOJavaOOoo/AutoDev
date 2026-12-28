@@ -31,6 +31,7 @@ class RunOptions:
     claude_timeout: int = 1200
     verify_timeout: int = 600
     only: str | None = None
+    escalation_disabled: str = ""
 
 
 @dataclass
@@ -141,8 +142,13 @@ def work_task(
             log("  loop detected: same failure repeated; stopping local attempts")
             break
 
-    if escalator is None or state.escalations >= opts.max_escalations:
-        why = "escalation disabled" if escalator is None else "escalation cap reached"
+    if escalator is None or opts.escalation_disabled or state.escalations >= opts.max_escalations:
+        if escalator is None:
+            why = "escalation disabled"
+        elif opts.escalation_disabled:
+            why = f"escalation disabled: {opts.escalation_disabled}"
+        else:
+            why = "escalation cap reached"
         _block(root, task, state, f"local attempts failed; {why}", log)
         return
 
@@ -159,6 +165,11 @@ def work_task(
         return
     log(f"  {escalator.name} exited {outcome.exit_code}: {outcome.agent_tail}")
     gitops.reset_to(root, checkpoint)
+    if outcome.kind == "agent-error":
+        opts.escalation_disabled = f"{escalator.name} failed to run"
+        log(
+            f"  no more escalations this run: {escalator.name} failed to run; see .autodev/state/prompts/{task.id}.{escalator.name}.out.txt"
+        )
     _block(
         root, task, state, f"escalation failed: {outcome.kind} {outcome.summary or outcome.agent_tail}", log
     )
