@@ -106,6 +106,9 @@ def find_copilot() -> str:
         return env
     if found := shutil.which("copilot"):
         return found
+    exe = Path(os.environ.get("LOCALAPPDATA", "")) / "GitHubCopilotCLI" / "copilot.exe"
+    if exe.is_file():
+        return str(exe)
     raise FileNotFoundError("GitHub Copilot CLI not found; set AUTODEV_COPILOT")
 
 
@@ -185,21 +188,26 @@ class CopilotAgent:
 
     name = "copilot"
 
-    def __init__(self, model: str = "", shell_allow: list[str] | None = None) -> None:
+    def __init__(self, model: str = "", shell_allow: list[str] | None = None, max_credits: float = 0.0) -> None:
         self.exe = find_copilot()
         self.model = model
         self.shell_allow = shell_allow or DEFAULT_SHELL_ALLOW
+        self.max_credits = max_credits
 
     def build_cmd(self, prompt_file: Path) -> list[str]:
         cmd = [
             self.exe, "-p",
             f"Do the task described in the file {prompt_file}. Follow its rules exactly.",
             "--no-color",
+            "--silent",
+            "--no-ask-user",
             "--allow-tool", "write",
         ]  # fmt: skip
         for c in self.shell_allow:
             cmd += ["--allow-tool", f"shell({c}:*)"]  # :* = any args/subcommand
         cmd += ["--deny-tool", "shell(git:*)"]  # bare shell(git) misses `git commit`
+        if self.max_credits > 0:
+            cmd += ["--max-ai-credits", f"{self.max_credits:g}"]
         if self.model:
             cmd += ["--model", self.model]
         return cmd
