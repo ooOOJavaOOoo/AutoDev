@@ -1,4 +1,4 @@
-"""CopilotAgent: GitHub Copilot CLI as the escalation agent (REQ-001, REQ-002, REQ-003)."""
+"""CopilotAgent: GitHub Copilot CLI as the escalation agent (REQ-001, REQ-002 of SPEC.md)."""
 
 from __future__ import annotations
 
@@ -48,9 +48,27 @@ def test_find_copilot_falls_back_to_path(monkeypatch: pytest.MonkeyPatch) -> Non
     assert "copilot" in seen
 
 
-def test_find_copilot_raises_when_missing(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_find_copilot_falls_back_to_localappdata(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
     monkeypatch.delenv("AUTODEV_COPILOT", raising=False)
     monkeypatch.setattr(agents.shutil, "which", lambda name: None)
+    exe = tmp_path / "GitHubCopilotCLI" / "copilot.exe"
+    exe.parent.mkdir()
+    exe.write_text("", encoding="utf-8")
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    assert agents.find_copilot() == str(exe), (
+        "when PATH has no copilot, find_copilot() must return "
+        "str(Path(LOCALAPPDATA) / 'GitHubCopilotCLI' / 'copilot.exe') if that file exists"
+    )
+
+
+def test_find_copilot_raises_when_missing(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.delenv("AUTODEV_COPILOT", raising=False)
+    monkeypatch.setattr(agents.shutil, "which", lambda name: None)
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))  # empty: no GitHubCopilotCLI folder
     with pytest.raises(FileNotFoundError) as exc:
         agents.find_copilot()
     assert str(exc.value) == "GitHub Copilot CLI not found; set AUTODEV_COPILOT"
@@ -64,6 +82,7 @@ def test_copilot_agent_defaults(fake_exe: str) -> None:
     assert agent.name == "copilot", "CopilotAgent.name must be 'copilot'"
     assert agent.exe == fake_exe, "CopilotAgent.exe must come from find_copilot()"
     assert agent.model == "", "default model must be '' (use Copilot's own default)"
+    assert agent.max_credits == 0.0, "default max_credits must be 0.0 (no --max-ai-credits flag)"
     assert agent.shell_allow == agents.DEFAULT_SHELL_ALLOW, (
         "shell_allow must default to DEFAULT_SHELL_ALLOW"
     )
@@ -78,6 +97,8 @@ def test_build_cmd_exact_without_model(fake_exe: str, tmp_path: Path) -> None:
         "-p",
         f"Do the task described in the file {pf}. Follow its rules exactly.",
         "--no-color",
+        "--silent",
+        "--no-ask-user",
         "--allow-tool", "write",
         "--allow-tool", "shell(python:*)",
         "--allow-tool", "shell(pytest:*)",
@@ -95,7 +116,9 @@ def test_build_cmd_appends_model_when_set(fake_exe: str, tmp_path: Path) -> None
 
 def test_build_cmd_never_allows_everything_or_git(fake_exe: str, tmp_path: Path) -> None:
     cmd = agents.CopilotAgent().build_cmd(tmp_path / "p.md")
-    assert "--allow-all-tools" not in cmd, "never pass --allow-all-tools"
+    for flag in ("--allow-all-tools", "--allow-all", "--yolo"):
+        assert flag not in cmd, f"never pass {flag}"
+    assert "--max-ai-credits" not in cmd, "no --max-ai-credits flag when max_credits is 0"
     assert "--model" not in cmd, "no --model flag when model is ''"
     assert values_after(cmd, "--deny-tool") == ["shell(git:*)"]
     allowed = values_after(cmd, "--allow-tool")
@@ -104,7 +127,25 @@ def test_build_cmd_never_allows_everything_or_git(fake_exe: str, tmp_path: Path)
     )
 
 
-# REQ-003 ---------------------------------------------------------------
+def test_build_cmd_adds_credit_cap_before_model(fake_exe: str, tmp_path: Path) -> None:
+    agent = agents.CopilotAgent(model="gpt-5", shell_allow=["python"], max_credits=5)
+    cmd = agent.build_cmd(tmp_path / "p.md")
+    assert values_after(cmd, "--max-ai-credits") == ["5"], (
+        f"max_credits=5 must add '--max-ai-credits', '5' (formatted with :g): {cmd}"
+    )
+    assert cmd[-4:] == ["--max-ai-credits", "5", "--model", "gpt-5"], (
+        f"order must be ... --deny-tool shell(git:*) --max-ai-credits 5 --model gpt-5: {cmd}"
+    )
+
+
+def test_build_cmd_credit_cap_without_model(fake_exe: str, tmp_path: Path) -> None:
+    agent = agents.CopilotAgent(shell_allow=["python"], max_credits=2.5)
+    cmd = agent.build_cmd(tmp_path / "p.md")
+    assert cmd[-2:] == ["--max-ai-credits", "2.5"], f"--max-ai-credits 2.5 must end the list: {cmd}"
+
+
+# Escalation run ----------------------------------------------------------
+
 
 
 def test_run_writes_prompt_and_calls_run_process(

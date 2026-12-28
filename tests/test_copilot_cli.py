@@ -145,8 +145,33 @@ def test_run_missing_copilot_exits_1(
 ) -> None:
     monkeypatch.delenv("AUTODEV_COPILOT")
     monkeypatch.setattr(agents.shutil, "which", lambda name: None)
+    monkeypatch.setenv("LOCALAPPDATA", str(project))  # no GitHubCopilotCLI folder here
     seen = capture_run(monkeypatch)
     assert cli.main(["-C", str(project), "run", "--escalator", "copilot"]) == 1
     out = capsys.readouterr().out
     assert "autodev: GitHub Copilot CLI not found; set AUTODEV_COPILOT" in out, out
     assert seen == [], "run() must not start when the Copilot CLI is missing"
+
+
+# copilot_max_credits (REQ-003 of SPEC.md) --------------------------------
+
+
+def test_default_config_has_copilot_max_credits() -> None:
+    assert cli.DEFAULT_CONFIG.get("copilot_max_credits") == 0, (
+        "DEFAULT_CONFIG must have 'copilot_max_credits': 0"
+    )
+
+
+def test_make_escalator_passes_copilot_max_credits(fake_exes: None) -> None:
+    cfg = dict(cli.DEFAULT_CONFIG, escalator="copilot", copilot_max_credits="3")
+    esc = cli.make_escalator(cfg)
+    assert isinstance(esc, agents.CopilotAgent), f"expected CopilotAgent, got {type(esc)}"
+    assert esc.max_credits == 3.0, (
+        "max_credits must be float(cfg['copilot_max_credits']), "
+        f"got {getattr(esc, 'max_credits', None)!r}"
+    )
+
+
+def test_make_escalator_copilot_default_has_no_cap(fake_exes: None) -> None:
+    esc = cli.make_escalator(dict(cli.DEFAULT_CONFIG), "copilot")
+    assert esc.max_credits == 0.0, "default config must give max_credits 0.0"
