@@ -78,42 +78,29 @@ def check_model(
     }
 
 
-def report_model(data: dict) -> list[str]:
-    tok_s = data.get("tok_s", 110.4)
-    gpu_share = data.get("gpu_share", 1.0)
-    context = data.get("context", EXPECTED_CONTEXT)
-    others = data.get("others", [])
+def report_model(result: dict) -> list[str]:
+    pct = round(result["gpu_share"] * 100)
+    lines = [f"{MODEL_NAME}: {result['tok_s']:.0f} tokens/s, {pct}% on GPU, context {result['context']}"]
 
-    lines = []
-
-    # Format first line (round tok_s to integer)
-    lines.append(f"{MODEL_NAME}: {int(round(tok_s))} tokens/s, {int(gpu_share * 100)}% on GPU, context {context}")
-
-    # Warning if not fully on GPU
-    cpu_percentage = int(round((1 - gpu_share) * 100)) if gpu_share < 1.0 else 0
-    if cpu_percentage > 0:
+    if pct < 100:
         lines.append(
-            f"warning: {cpu_percentage}% of the model is on the CPU, which makes it several times slower. Close "
+            f"warning: {100 - pct}% of the model is on the CPU, which makes it several times slower. Close "
             "other programs that use the GPU (games, video, browsers with hardware acceleration, "
             "other models), then run `autodev doctor` again."
         )
 
-    # Warning if context is wrong
-    if context != EXPECTED_CONTEXT:
+    if result["context"] != EXPECTED_CONTEXT:
         lines.append(
-            f"warning: context is {context}, expected {EXPECTED_CONTEXT}; run `autodev setup` to rebuild {MODEL_NAME}."
+            f"warning: context is {result['context']}, expected 49152; run `autodev setup` to rebuild {MODEL_NAME}."
         )
 
-    # Warning if other models are loaded
-    if others:
-        names = ", ".join(others)
+    if result.get("others"):
         lines.append(
-            f"warning: other models are loaded at the same time ({names}) and share GPU memory; "
+            f"warning: other models are loaded at the same time ({', '.join(result['others'])}) and share GPU memory; "
             "unload them with `ollama stop <name>`."
         )
 
-    # Note about slow GPU if under threshold but fully on GPU
-    if 0 < tok_s <= SLOW_TOKENS_PER_SEC and gpu_share == 1.0:
+    if result["tok_s"] < SLOW_TOKENS_PER_SEC and pct == 100:
         lines.append(
             "note: below 60 tokens/s with the model fully on the GPU, the GPU itself is the limit "
             "(memory bandwidth); a 12 GB RTX 3080 runs this model at about 100-115 tokens/s."
@@ -283,25 +270,12 @@ def setup_ollama() -> None:
 
 def gpu_info() -> str:
     try:
-        result = subprocess.run(
-            ["nvidia-smi", "--query-gpu=name,memory.total,memory.used", "--format=csv,noheader"],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        if result.returncode == 0 and result.stdout.strip():
-            lines = [line.strip() for line in result.stdout.splitlines() if line.strip()]
-            # Format: "name,total MiB,used MiB" (CSV with no header)
-            gpu_parts = []
-            for line in lines:
-                parts = line.replace("MiB", "").strip().split(",")  # Remove MiB and split by comma
-                name = parts[0].strip() if len(parts) > 0 else ""
-                total_miB = int(parts[1].strip()) if len(parts) > 1 else 0
-                used_miB = int(parts[2].strip()) if len(parts) > 2 else 0
-                gpu_parts.append(f"{name}, {total_miB} MiB total, {used_miB} MiB in use")
-            return f"GPU: " + ", ".join(gpu_parts)
-        elif result.returncode == 0:
-            # Empty output but no error - no GPUs found
-            return "GPU: nvidia-smi not found; without an NVIDIA GPU Ollama runs on the CPU and is much slower"
-    except FileNotFoundError:
+        r = subprocess.run(["nvidia-smi", "--query-gpu=name,memory.total,memory.used", "--format=csv,noheader"], capture_output=True, text=True, check=False)
+    except OSError:
         return "GPU: nvidia-smi not found; without an NVIDIA GPU Ollama runs on the CPU and is much slower"
+
+    if r.returncode != 0 or not r.stdout:
+        return "GPU: nvidia-smi not found; without an NVIDIA GPU Ollama runs on the CPU and is much slower"
+
+    name, total, used = [p.strip() for p in r.stdout.splitlines()[0].split(",")]
+    return f"GPU: {name}, {total} total, {used} in use"
