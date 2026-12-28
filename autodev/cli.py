@@ -231,6 +231,24 @@ def cmd_reset_task(root: Path, args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_doctor(_: Path, __: argparse.Namespace) -> int:
+    from autodev import install
+    from autodev import ollama_setup
+
+    print(ollama_setup.gpu_info())
+    code = 0
+    try:
+        result = ollama_setup.check_model()
+    except (OSError, ollama_setup.SetupError) as exc:
+        print(f"autodev: model check failed: {exc}")
+        code = 1
+    else:
+        for line in ollama_setup.report_model(result):
+            print(line)
+    install.check_escalators()
+    return code
+
+
 def main(argv: list[str] | None = None) -> int:
     for stream in (sys.stdout, sys.stderr):  # model output may hold chars cp1252 can't print
         if hasattr(stream, "reconfigure"):
@@ -258,10 +276,11 @@ def main(argv: list[str] | None = None) -> int:
     rt = sub.add_parser("reset-task", help="set a task (or 'blocked') back to todo")
     rt.add_argument("task")
     rt.add_argument("--escalations", action="store_true", help="also zero the escalation count")
+    d = sub.add_parser("doctor", help="check the GPU, local model speed and escalator CLIs")
     args = p.parse_args(argv)
 
     root = Path(args.project).resolve()
-    if args.cmd not in {"init", "setup"} and not (root / AUTODEV_DIR / "tasks.json").exists():
+    if args.cmd not in {"init", "setup", "doctor"} and not (root / AUTODEV_DIR / "tasks.json").exists():
         print(f"no {AUTODEV_DIR}/tasks.json in {root}; run `autodev init` first")
         return 1
     if args.cmd == "init" and not gitops.is_repo(root):
@@ -269,6 +288,7 @@ def main(argv: list[str] | None = None) -> int:
     handlers = {
         "init": cmd_init,
         "setup": cmd_setup,
+        "doctor": cmd_doctor,
         "plan-check": cmd_plan_check,
         "run": cmd_run,
         "status": cmd_status,

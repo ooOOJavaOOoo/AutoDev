@@ -237,6 +237,16 @@ def configure_opencode(config_path: Path, agent_template: Path) -> None:
         shutil.copyfile(agent_template, agent_path)
 
 
+def _find_ollama() -> str | None:
+    if found := shutil.which("ollama"):
+        return found
+    candidates = [
+        Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Ollama" / "ollama.exe",
+        Path(os.environ.get("ProgramFiles", "C:\\Program Files")) / "Ollama" / "ollama.exe",
+    ]
+    return next((str(path) for path in candidates if path.is_file()), None)
+
+
 def setup_ollama() -> None:
     if sys.platform != "win32":
         raise SetupError("`autodev setup` currently supports Windows only.")
@@ -264,6 +274,14 @@ def setup_ollama() -> None:
 
     config_path = Path.home() / ".config" / "opencode" / "opencode.json"
     configure_opencode(config_path, TEMPLATES / "opencode-agent.md")
+    print(gpu_info())
+    try:
+        result = check_model()
+    except (OSError, SetupError) as exc:
+        print(f"warning: could not measure the model speed: {exc}; run `autodev doctor` later")
+    else:
+        for line in report_model(result):
+            print(line)
     print(f"Ollama is ready with {MODEL_NAME}; OpenCode's `ollama/agent` alias is configured.")
     print("Restart Ollama if it was already running so the new environment settings take effect.")
 
